@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="172" viewBox="0 0 172 172">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2f45"/>
+      <stop offset="1" stop-color="#14161f"/>
+    </linearGradient>
+  </defs>
+  <circle cx="86" cy="86" r="84" fill="url(#bg)"/>
+  <!-- a lyre: two horns, a crossbar, four strings -->
+  <g fill="none" stroke="#e8c36a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 132 C40 112 38 74 52 52 C58 42 66 40 70 46"/>
+    <path d="M112 132 C132 112 134 74 120 52 C114 42 106 40 102 46"/>
+    <path d="M52 62 L120 62"/>
+    <path d="M60 132 L112 132"/>
+  </g>
+  <g stroke="#f3e3b5" stroke-width="3" stroke-linecap="round">
+    <path d="M72 62 L72 132"/>
+    <path d="M82 62 L82 132"/>
+    <path d="M92 62 L92 132"/>
+    <path d="M102 62 L102 132"/>
+  </g>
+</svg>

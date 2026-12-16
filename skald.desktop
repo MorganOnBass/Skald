@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Skald
+Icon=/usr/share/skald/skald.png
+Exec=sailfish-qml skald
+Comment=Music from your Navidrome (Subsonic) server
+Categories=AudioVideo;Audio;Player;
+X-Nemo-Application-Type=silica-qt5
+
+[X-Sailjail]
+Permissions=Audio;Internet
+OrganizationName=net.mackechnie
+ApplicationName=skald
