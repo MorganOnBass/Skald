@@ -17,11 +17,22 @@ QtObject {
     readonly property bool buffering: current !== null
                                       && (audio.status === Audio.Loading || audio.status === Audio.Buffering
                                           || audio.status === Audio.Stalled)
-    readonly property int position: audio.position
-    readonly property int duration: audio.duration > 0 ? audio.duration
-                                                       : (current && current.duration ? current.duration * 1000 : 0)
+    // While resuming, show where we're resuming to rather than 0.
+    readonly property int position: _resumeAt >= 0 ? _resumeAt : audio.position
+    // The server's length, not GStreamer's: streaming, it guessed a 588 s
+    // track was ~150 s long.
+    readonly property int duration: current && current.duration ? current.duration * 1000
+                                                               : Math.max(0, audio.duration)
     property string errorText: ""
     property bool _scrobbled: false
+
+    // Stream recovery: if a track "ends" or errors well before its real
+    // length, the connection dropped. Reconnect and seek back (Navidrome
+    // serves byte ranges), a few times, before giving up on the track.
+    readonly property int _maxRetries: 5
+    property int _retries: 0
+    property int _resumeAt: -1
+    property int _lastPosition: 0
 
     function playQueue(songs, start, shuffle) {
         var list = songs.slice(0)
@@ -95,6 +106,10 @@ QtObject {
             return
         index = i
         _scrobbled = false
+        _retries = 0
+        _resumeAt = -1
+        _lastPosition = 0
+        retryTimer.stop()
         errorText = ""
         audio.source = api.streamUrl(current.id)
         audio.play()
@@ -112,25 +127,80 @@ QtObject {
         mpris.metaData.artUrl = api.coverUrl(s.coverArt, 300)
     }
 
+    // True when the stream stopped well short of the track's real length.
+    function _cutShort() {
+        return current !== null && current.duration > 0
+                && current.duration * 1000 - _lastPosition > 10000
+    }
+
+    function _streamEnded() {
+        if (_cutShort() && _retries < _maxRetries) {
+            _reconnect("stream ended early")
+            return
+        }
+        if (hasNext)
+            next()
+    }
+
+    function _reconnect(why) {
+        _retries++
+        _resumeAt = _lastPosition
+        console.warn("skald: " + why + " at " + _lastPosition + " ms, reconnecting (" + _retries + ")")
+        retryTimer.restart()
+    }
+
+    function _tryResume() {
+        if (_resumeAt >= 0 && audio.seekable
+                && (audio.status === Audio.Buffered || audio.status === Audio.Buffering
+                    || audio.status === Audio.Loaded)) {
+            audio.seek(_resumeAt)
+            _resumeAt = -1
+        }
+    }
+
+    property Timer retryTimer: Timer {
+        // A short pause, so a dead network isn't hammered.
+        interval: 1500 * player._retries
+        onTriggered: {
+            if (!player.current)
+                return
+            player.errorText = ""
+            player.audio.source = ""
+            player.audio.source = player.api.streamUrl(player.current.id)
+            player.audio.play()
+        }
+    }
+
     property Audio audio: Audio {
         autoLoad: true
         onStatusChanged: {
-            if (status === Audio.EndOfMedia && player.hasNext)
-                player.next()
+            if (status === Audio.EndOfMedia)
+                player._streamEnded()
+            else
+                player._tryResume()
         }
+        onSeekableChanged: player._tryResume()
         onPositionChanged: {
-            if (player._scrobbled || !player.current || duration <= 0)
+            if (player._resumeAt >= 0 || position <= 0)
+                return
+            player._lastPosition = position
+            if (player._scrobbled || !player.current || player.duration <= 0)
                 return
             // Last.fm's rule: half the track or four minutes, whichever is first.
-            if (position > duration / 2 || position > 240000) {
+            if (position > player.duration / 2 || position > 240000) {
                 player._scrobbled = true
                 if (player.settings.scrobble)
                     player.api.call("scrobble", { id: player.current.id, submission: true }, null)
             }
         }
         onError: {
-            player.errorText = errorString
             console.warn("skald: playback error", error, errorString)
+            if ((error === Audio.NetworkError || error === Audio.ResourceError)
+                    && player._retries < player._maxRetries) {
+                player._reconnect("playback error")
+                return
+            }
+            player.errorText = errorString
         }
     }
 

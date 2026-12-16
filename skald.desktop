@@ -2,10 +2,14 @@
 Type=Application
 Name=Skald
 Icon=/usr/share/skald/skald.png
-Exec=sailfish-qml skald
+# SOUP_FORCE_HTTP1: GStreamer streams through libsoup3, which uses HTTP/2
+# over HTTPS, and a paused HTTP/2 download never resumed, so long tracks
+# stopped after ~80 s of buffered audio. HTTP/1.1 resumes fine.
+# no-invoker because the booster can't launch through env.
+Exec=/usr/bin/env SOUP_FORCE_HTTP1=1 /usr/bin/sailfish-qml skald
 Comment=Music from your Navidrome (Subsonic) server
 Categories=AudioVideo;Audio;Player;
-X-Nemo-Application-Type=silica-qt5
+X-Nemo-Application-Type=no-invoker
 
 [X-Sailjail]
 Permissions=Audio;Internet
