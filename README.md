@@ -20,13 +20,19 @@ Needs Developer mode on the phone and an SSH host `callback` (override with
 
 One-time setup, as root on the phone (asks for the developer password):
 
-    ssh -t callback 'devel-su sh -c "install -d -o defaultuser -g defaultuser /usr/share/skald && ln -sf /usr/share/skald/skald.desktop /usr/share/applications/skald.desktop"'
+    ssh -t callback 'devel-su install -d -o defaultuser -g defaultuser /usr/share/skald'
+    tools/deploy.sh
+    ssh -t callback 'devel-su cp /usr/share/skald/skald.desktop /usr/share/applications/'
 
-After that nothing needs root:
+The .desktop file has to be a real file in `/usr/share/applications`: the
+sandbox service (sailjaild) ignores symlinks and `~/.local/share/applications`,
+and then the app silently fails to start ("Invalid application name").
+Repeat the `cp` whenever `skald.desktop` changes; `deploy.sh` warns you.
+
+Apps started from SSH get their window closed by the compositor, so start
+Skald from the app grid. After the one-time setup nothing needs root:
 
     tools/deploy.sh     # copy qml/, the .desktop file and the icon to /usr/share/skald
-    tools/run.sh        # restart the app outside the sandbox and show its log
-    tools/run.sh log    # show the log again
     tools/login.sh      # sign in from the Mac (password never leaves the Mac)
 
 Launched from the app grid it runs in Sailjail with the Audio and Internet

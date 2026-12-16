@@ -15,5 +15,11 @@ COPYFILE_DISABLE=1 tar --format ustar -cf - qml skald.desktop icons/skald.png | 
     tar -C "$d" -xf -
     mv "$d/icons/skald.png" "$d/skald.png"
     rmdir "$d/icons"
+    # The sandbox (sailjaild) only accepts a real .desktop file in
+    # /usr/share/applications: not a symlink, not ~/.local. Copying it there
+    # needs root, so only nag when it is out of date.
+    cmp -s "$d/skald.desktop" /usr/share/applications/skald.desktop || {
+        echo "skald.desktop changed: as root, copy $d/skald.desktop to /usr/share/applications/ (see README)" >&2
+    }
 '
 echo "deployed to $HOST"
