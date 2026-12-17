@@ -6,9 +6,10 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStorageInfo>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSet>
+#include <QStorageInfo>
 #include <QUrl>
 #include <algorithm>
 
@@ -19,6 +20,14 @@ QString albumSortKey(const QVariantMap &a)
 {
     return (a.value(QStringLiteral("artist")).toString() + QLatin1Char('\x01')
             + a.value(QStringLiteral("name")).toString()).toLower();
+}
+
+qint64 dirBytes(const QString &dir)
+{
+    qint64 total = 0;
+    for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files))
+        total += fi.size();
+    return total;
 }
 }
 
@@ -34,6 +43,14 @@ OfflineStore::OfflineStore(QObject *parent)
     setLocation(QString());
 }
 
+OfflineStore::~OfflineStore()
+{
+    if (m_reply)
+        m_reply->abort();
+}
+
+// ---- where the store lives ------------------------------------------------
+
 void OfflineStore::setLocation(const QString &location)
 {
     QString loc = location;
@@ -42,7 +59,7 @@ void OfflineStore::setLocation(const QString &location)
     if (loc == m_location && !m_root.isEmpty())
         return;
     // Queued jobs point into the old place.
-    m_jobs.clear();
+    clearJobs();
     m_retryTimer.stop();
     if (m_reply)
         m_reply->abort();
@@ -74,7 +91,7 @@ void OfflineStore::checkAvailable()
         return;
     m_available = now;
     if (!now) {
-        m_jobs.clear();
+        clearJobs();
         m_retryTimer.stop();
         if (m_reply)
             m_reply->abort();
@@ -111,12 +128,6 @@ QVariantList OfflineStore::volumes() const
     return out;
 }
 
-OfflineStore::~OfflineStore()
-{
-    if (m_reply)
-        m_reply->abort();
-}
-
 QString OfflineStore::albumDir(const QString &albumId) const
 {
     // Ids are the server's; keep them from escaping the store directory.
@@ -136,37 +147,90 @@ QString OfflineStore::songFileName(const QVariantMap &song)
     return id + QLatin1Char('.') + suffix;
 }
 
+// ---- loading and bookkeeping ----------------------------------------------
+
+// One directory listing per album gives both which songs are there and the
+// bytes used, instead of a stat per song plus a walk of the whole store.
 void OfflineStore::load()
 {
     m_albums.clear();
     m_songFiles.clear();
+    m_songCount.clear();
+    m_doneCount.clear();
     m_wanted.clear();
-    if (!m_available) {
-        recount();
-        return;
-    }
-    QFile q(m_root + QStringLiteral("/queue.json"));
-    if (q.open(QIODevice::ReadOnly))
-        m_wanted = QJsonDocument::fromJson(q.readAll()).toVariant().toStringList();
-    QDirIterator it(m_root, QDir::Dirs | QDir::NoDotAndDotDot);
-    while (it.hasNext()) {
-        QString dir = it.next();
-        QFile f(dir + QStringLiteral("/album.json"));
-        if (!f.open(QIODevice::ReadOnly))
-            continue;
-        QVariantMap album = QJsonDocument::fromJson(f.readAll()).toVariant().toMap();
-        QString albumId = album.value(QStringLiteral("id")).toString();
-        if (albumId.isEmpty())
-            continue;
-        m_albums.insert(albumId, album);
-        for (const QVariant &v : album.value(QStringLiteral("song")).toList()) {
-            QVariantMap song = v.toMap();
-            QString path = dir + QLatin1Char('/') + songFileName(song);
-            if (QFileInfo::exists(path))
-                m_songFiles.insert(song.value(QStringLiteral("id")).toString(), path);
+    m_bytesUsed = 0;
+    if (m_available) {
+        QFile q(m_root + QStringLiteral("/queue.json"));
+        if (q.open(QIODevice::ReadOnly))
+            m_wanted = QJsonDocument::fromJson(q.readAll()).toVariant().toStringList();
+        QDirIterator it(m_root, QDir::Dirs | QDir::NoDotAndDotDot);
+        while (it.hasNext()) {
+            QString dir = it.next();
+            QHash<QString, qint64> present;
+            for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files)) {
+                present.insert(fi.fileName(), fi.size());
+                m_bytesUsed += fi.size();
+            }
+            QFile f(dir + QStringLiteral("/album.json"));
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            QVariantMap album = QJsonDocument::fromJson(f.readAll()).toVariant().toMap();
+            QString albumId = album.value(QStringLiteral("id")).toString();
+            if (albumId.isEmpty())
+                continue;
+            m_albums.insert(albumId, album);
+            QVariantList songs = album.value(QStringLiteral("song")).toList();
+            int done = 0;
+            for (const QVariant &v : songs) {
+                QVariantMap song = v.toMap();
+                QString name = songFileName(song);
+                if (present.contains(name)) {
+                    m_songFiles.insert(song.value(QStringLiteral("id")).toString(), dir + QLatin1Char('/') + name);
+                    done++;
+                }
+            }
+            m_songCount.insert(albumId, songs.size());
+            m_doneCount.insert(albumId, done);
         }
     }
-    recount();
+    notify();
+}
+
+void OfflineStore::notify()
+{
+    m_revision++;
+    emit albumsChanged();
+}
+
+void OfflineStore::pushJob(const Job &job, bool front)
+{
+    if (front)
+        m_jobs.prepend(job);
+    else
+        m_jobs.append(job);
+    m_queued[job.albumId]++;
+}
+
+OfflineStore::Job OfflineStore::popJob()
+{
+    Job job = m_jobs.takeFirst();
+    if (--m_queued[job.albumId] <= 0)
+        m_queued.remove(job.albumId);
+    return job;
+}
+
+void OfflineStore::clearJobs()
+{
+    m_jobs.clear();
+    m_queued.clear();
+}
+
+void OfflineStore::dropJobsFor(const QString &albumId)
+{
+    for (int i = m_jobs.size() - 1; i >= 0; i--)
+        if (m_jobs.at(i).albumId == albumId)
+            m_jobs.removeAt(i);
+    m_queued.remove(albumId);
 }
 
 void OfflineStore::saveWanted()
@@ -190,31 +254,15 @@ void OfflineStore::dropWantedIfComplete(const QString &albumId)
     }
 }
 
+// ---- queries ----------------------------------------------------------------
+
 QStringList OfflineStore::resumable() const
 {
     QStringList out;
-    for (const QString &id : m_wanted) {
-        QString state = albumState(id);
-        if (m_albums.contains(id) && state != QLatin1String("queued")
-                && state != QLatin1String("downloading") && state != QLatin1String("done"))
+    for (const QString &id : m_wanted)
+        if (m_albums.contains(id) && albumState(id) == QLatin1String("partial"))
             out.append(id);
-    }
     return out;
-}
-
-void OfflineStore::recount()
-{
-    qint64 total = 0;
-    if (m_available) {
-        QDirIterator it(m_root, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            it.next();
-            total += it.fileInfo().size();
-        }
-    }
-    m_bytesUsed = total;
-    m_revision++;
-    emit albumsChanged();
 }
 
 QVariantList OfflineStore::albums() const
@@ -248,10 +296,7 @@ int OfflineStore::pendingSongs() const
 
 bool OfflineStore::isQueued(const QString &albumId) const
 {
-    for (const Job &j : m_jobs)
-        if (j.albumId == albumId)
-            return true;
-    return false;
+    return m_queued.value(albumId) > 0;
 }
 
 QString OfflineStore::albumState(const QString &albumId) const
@@ -260,13 +305,10 @@ QString OfflineStore::albumState(const QString &albumId) const
         return QStringLiteral("downloading");
     if (isQueued(albumId))
         return QStringLiteral("queued");
-    auto it = m_albums.constFind(albumId);
-    if (it == m_albums.constEnd())
+    if (!m_albums.contains(albumId))
         return QString();
-    for (const QVariant &v : it.value().value(QStringLiteral("song")).toList())
-        if (!m_songFiles.contains(v.toMap().value(QStringLiteral("id")).toString()))
-            return QStringLiteral("partial");
-    return QStringLiteral("done");
+    return m_doneCount.value(albumId) >= m_songCount.value(albumId) ? QStringLiteral("done")
+                                                                    : QStringLiteral("partial");
 }
 
 QString OfflineStore::localUrl(const QString &songId) const
@@ -287,6 +329,37 @@ QString OfflineStore::coverUrl(const QString &albumId) const
 QVariantMap OfflineStore::album(const QString &albumId) const
 {
     return m_albums.value(albumId);
+}
+
+// ---- queueing ---------------------------------------------------------------
+
+// Queue the cover (if missing) and every song not yet downloaded.
+void OfflineStore::queueAlbum(const QString &albumId, const QVariantMap &stored,
+                              const QStringList &songUrls, const QString &coverUrl)
+{
+    QString dir = albumDir(albumId);
+    if (!coverUrl.isEmpty() && !QFileInfo::exists(dir + QStringLiteral("/cover.jpg"))) {
+        Job cover;
+        cover.albumId = albumId;
+        cover.title = stored.value(QStringLiteral("name")).toString();
+        cover.url = coverUrl;
+        cover.path = dir + QStringLiteral("/cover.jpg");
+        pushJob(cover);
+    }
+    QVariantList songs = stored.value(QStringLiteral("song")).toList();
+    for (int i = 0; i < songs.size() && i < songUrls.size(); i++) {
+        QVariantMap song = songs.at(i).toMap();
+        QString songId = song.value(QStringLiteral("id")).toString();
+        if (m_songFiles.contains(songId))
+            continue;
+        Job job;
+        job.albumId = albumId;
+        job.songId = songId;
+        job.title = song.value(QStringLiteral("title")).toString();
+        job.url = songUrls.at(i);
+        job.path = dir + QLatin1Char('/') + songFileName(song);
+        pushJob(job);
+    }
 }
 
 void OfflineStore::downloadAlbum(const QVariantMap &album, const QVariantList &songs,
@@ -310,58 +383,81 @@ void OfflineStore::downloadAlbum(const QVariantMap &album, const QVariantList &s
         f.write(QJsonDocument::fromVariant(stored).toJson(QJsonDocument::Compact));
     f.close();
     m_albums.insert(albumId, stored);
+    int done = 0;
+    for (const QVariant &v : songs)
+        if (m_songFiles.contains(v.toMap().value(QStringLiteral("id")).toString()))
+            done++;
+    m_songCount.insert(albumId, songs.size());
+    m_doneCount.insert(albumId, done);
     if (!m_wanted.contains(albumId)) {
         m_wanted.append(albumId);
         saveWanted();
     }
 
-    if (!coverUrl.isEmpty() && !QFileInfo::exists(dir + QStringLiteral("/cover.jpg"))) {
-        Job cover;
-        cover.albumId = albumId;
-        cover.title = album.value(QStringLiteral("name")).toString();
-        cover.url = coverUrl;
-        cover.path = dir + QStringLiteral("/cover.jpg");
-        m_jobs.append(cover);
-    }
-    for (int i = 0; i < songs.size(); i++) {
-        QVariantMap song = songs.at(i).toMap();
-        QString songId = song.value(QStringLiteral("id")).toString();
-        if (m_songFiles.contains(songId))
-            continue;
-        Job job;
-        job.albumId = albumId;
-        job.songId = songId;
-        job.title = song.value(QStringLiteral("title")).toString();
-        job.url = songUrls.at(i);
-        job.path = dir + QLatin1Char('/') + songFileName(song);
-        m_jobs.append(job);
-    }
+    dropJobsFor(albumId);   // asked again: don't queue anything twice
+    queueAlbum(albumId, stored, songUrls, coverUrl);
     m_lastError.clear();
-    recount();
+    notify();
+    emit statusChanged();
+    startNext();
+}
+
+void OfflineStore::resume(const QVariantMap &streamTemplates, const QString &coverTemplate)
+{
+    if (!m_available)
+        return;
+    const QString songMark = QStringLiteral("__SONGID__");
+    const QString coverMark = QStringLiteral("__COVERART__");
+    int albums = 0;
+    for (const QString &albumId : resumable()) {
+        const QVariantMap stored = m_albums.value(albumId);
+        QString quality = stored.value(QStringLiteral("skaldQuality")).toString();
+        if (quality.isEmpty())
+            quality = QStringLiteral("raw");
+        QString tmpl = streamTemplates.value(quality).toString();
+        if (tmpl.isEmpty() || !tmpl.contains(songMark))
+            continue;
+        QStringList urls;
+        for (const QVariant &v : stored.value(QStringLiteral("song")).toList()) {
+            QString id = QString::fromUtf8(QUrl::toPercentEncoding(v.toMap().value(QStringLiteral("id")).toString()));
+            urls.append(QString(tmpl).replace(songMark, id));
+        }
+        QString coverArt = stored.value(QStringLiteral("coverArt")).toString();
+        QString cover = coverArt.isEmpty() || coverTemplate.isEmpty()
+                ? QString()
+                : QString(coverTemplate).replace(coverMark, QString::fromUtf8(QUrl::toPercentEncoding(coverArt)));
+        queueAlbum(albumId, stored, urls, cover);
+        albums++;
+    }
+    if (albums == 0)
+        return;
+    notify();
     emit statusChanged();
     startNext();
 }
 
 void OfflineStore::removeAlbum(const QString &albumId)
 {
-    for (int i = m_jobs.size() - 1; i >= 0; i--)
-        if (m_jobs.at(i).albumId == albumId)
-            m_jobs.removeAt(i);
+    dropJobsFor(albumId);
     if (m_reply && m_active.albumId == albumId)
         m_reply->abort();   // onFinished cleans up and moves on
-    QDir(albumDir(albumId)).removeRecursively();
+    QString dir = albumDir(albumId);
+    m_bytesUsed = qMax<qint64>(0, m_bytesUsed - dirBytes(dir));
+    QDir(dir).removeRecursively();
     QVariantMap album = m_albums.take(albumId);
     for (const QVariant &v : album.value(QStringLiteral("song")).toList())
         m_songFiles.remove(v.toMap().value(QStringLiteral("id")).toString());
+    m_songCount.remove(albumId);
+    m_doneCount.remove(albumId);
     m_wanted.removeAll(albumId);
     saveWanted();
-    recount();
+    notify();
     emit statusChanged();
 }
 
 void OfflineStore::removeAll()
 {
-    m_jobs.clear();
+    clearJobs();
     if (m_reply)
         m_reply->abort();
     if (!m_available)
@@ -377,13 +473,15 @@ void OfflineStore::cancel()
     // Stop means stop: don't pick these up again at the next start.
     m_wanted.clear();
     saveWanted();
-    m_jobs.clear();
+    clearJobs();
     m_retryTimer.stop();
     if (m_reply)
         m_reply->abort();
-    recount();
+    notify();
     emit statusChanged();
 }
+
+// ---- the download loop --------------------------------------------------------
 
 void OfflineStore::startNext()
 {
@@ -394,7 +492,7 @@ void OfflineStore::startNext()
         }
         return;
     }
-    m_active = m_jobs.takeFirst();
+    m_active = popJob();
     m_currentTitle = m_active.title;
     m_progress = 0;
 
@@ -480,15 +578,21 @@ void OfflineStore::onFinished()
                                            : QStringLiteral("HTTP %1").arg(status));
         return;
     }
+    qint64 partSize = QFileInfo(m_active.path + QStringLiteral(".part")).size();
+    qint64 oldSize = QFileInfo::exists(m_active.path) ? QFileInfo(m_active.path).size() : 0;
     QFile::remove(m_active.path);
     if (!QFile::rename(m_active.path + QStringLiteral(".part"), m_active.path)) {
         fail(QStringLiteral("Can't finish ") + m_active.path);
         return;
     }
-    if (!m_active.songId.isEmpty())
+    // The .part grew on disk without being counted; count the finished file.
+    m_bytesUsed += partSize - oldSize;
+    if (!m_active.songId.isEmpty() && !m_songFiles.contains(m_active.songId)) {
         m_songFiles.insert(m_active.songId, m_active.path);
+        m_doneCount[m_active.albumId]++;
+    }
     dropWantedIfComplete(m_active.albumId);
-    recount();
+    notify();
     emit statusChanged();
     startNext();
 }
@@ -500,12 +604,11 @@ void OfflineStore::fail(const QString &message)
     m_active.attempts++;
     if (m_active.attempts < MAX_ATTEMPTS) {
         // Retry this one first, after a pause that grows with each attempt.
-        m_jobs.prepend(m_active);
+        pushJob(m_active, true);
         m_retryTimer.start(3000 * m_active.attempts);
     } else {
         m_lastError = m_active.title + QStringLiteral(": ") + message;
     }
-    recount();
     emit statusChanged();
     if (!m_retryTimer.isActive())
         startNext();

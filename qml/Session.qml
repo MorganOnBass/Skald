@@ -67,28 +67,14 @@ QtObject {
     function resumeDownloads() {
         if (!configured || network.route === "" || !offline.available)
             return
-        // Copy first. A C++ list property read from QML is a live view that
-        // is re-read on every access, and each album queued below drops out
-        // of `resumable`, so walking it directly skips every other album.
-        var live = offline.resumable
-        var ids = []
-        for (var n = 0; n < live.length; n++)
-            ids.push(live[n])
-        for (var i = 0; i < ids.length; i++) {
-            var stored = offline.album(ids[i])
-            var songs = stored.song || []
-            var quality = stored.skaldQuality || "raw"
-            var urls = []
-            for (var j = 0; j < songs.length; j++)
-                urls.push(api.streamUrl(songs[j].id, quality))
-            var meta = {}
-            for (var k in stored) {
-                if (k !== "song")
-                    meta[k] = stored[k]
-            }
-            console.log("skald: resuming download of", stored.name)
-            offline.downloadAlbum(meta, songs, urls, api.coverUrl(stored.coverArt, 600))
-        }
+        // One call: the store fills the song ids into these templates itself,
+        // so a large queue doesn't mean one round trip (and one UI refresh)
+        // per album.
+        var qualities = ["raw", "opus192", "opus160", "opus128", "opus96"]
+        var templates = {}
+        for (var i = 0; i < qualities.length; i++)
+            templates[qualities[i]] = api.streamUrl("__SONGID__", qualities[i])
+        offline.resume(templates, api.coverUrl("__COVERART__", 600))
     }
 
     property Timer resumeTimer: Timer {

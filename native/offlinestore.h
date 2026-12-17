@@ -73,6 +73,12 @@ public:
     // the stream URLs for `songs`, in the same order.
     Q_INVOKABLE void downloadAlbum(const QVariantMap &album, const QVariantList &songs,
                                    const QStringList &songUrls, const QString &coverUrl);
+    // Re-queue every album asked for and not finished, in one go. URLs are
+    // built from templates: `streamTemplates` maps a quality ("raw",
+    // "opus160", ...) to a stream URL containing __SONGID__, and
+    // `coverTemplate` contains __COVERART__. They carry the login, so they
+    // are only kept in memory, like every download URL.
+    Q_INVOKABLE void resume(const QVariantMap &streamTemplates, const QString &coverTemplate);
     Q_INVOKABLE void removeAlbum(const QString &albumId);
     Q_INVOKABLE void removeAll();
     Q_INVOKABLE void cancel();
@@ -102,11 +108,18 @@ private:
     };
 
     void load();
+    void notify();
+    void pushJob(const Job &job, bool front = false);
+    Job popJob();
+    void clearJobs();
+    void dropJobsFor(const QString &albumId);
+    void queueAlbum(const QString &albumId, const QVariantMap &stored, const QStringList &songUrls,
+                    const QString &coverUrl);
     void saveWanted();
     void dropWantedIfComplete(const QString &albumId);
     void checkAvailable();
     bool locationMounted() const;
-    void recount();
+
     void startNext();
     void onReadyRead();
     void onFinished();
@@ -122,6 +135,11 @@ private:
     QNetworkAccessManager m_net;
     QHash<QString, QVariantMap> m_albums;      // albumId -> album (+ "song" list)
     QHash<QString, QString> m_songFiles;       // songId -> complete file
+    // Kept up to date as things happen, so nothing has to rescan the card or
+    // walk the queue to answer "what state is this album in".
+    QHash<QString, int> m_songCount;           // albumId -> songs in album
+    QHash<QString, int> m_doneCount;           // albumId -> songs downloaded
+    QHash<QString, int> m_queued;              // albumId -> jobs waiting
     QList<Job> m_jobs;
     QStringList m_wanted;
     Job m_active;
