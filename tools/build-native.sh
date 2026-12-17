@@ -23,9 +23,9 @@ STAMP=build/rpms/.done-$RELEASE-$(echo $PKGS | cksum | cut -d" " -f1)
 if [ ! -f "$STAMP" ]; then
     rm -rf build/rpms/*.rpm build/rpms/.done-* build/sysroot
     echo "fetching Jolla $RELEASE packages"
-    curl -fsS "$REPO/repodata/repomd.xml" -o build/rpms/repomd.xml
+    curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$REPO/repodata/repomd.xml" -o build/rpms/repomd.xml
     primary=$(grep -o 'repodata/[^"]*primary.xml.gz' build/rpms/repomd.xml | head -1)
-    curl -fsS "$REPO/$primary" | gunzip -c > build/rpms/primary.xml
+    curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$REPO/$primary" | gunzip -c > build/rpms/primary.xml
     for name in $PKGS; do
         set -- $(python3 -I -c '
 import re, sys
@@ -40,7 +40,7 @@ for p in re.findall(r"<package type=\"rpm\">.*?</package>", x, re.S):
         [ -n "$loc" ] && [ -n "$sha" ] || { echo "package $name not found in $REPO" >&2; exit 1; }
         echo "  $name"
         out="build/rpms/$(basename "$loc")"
-        curl -fsS "$REPO/$loc" -o "$out"
+        curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$REPO/$loc" -o "$out"
         # The repo metadata came over HTTPS from Jolla; hold every package to it.
         got=$(shasum -a 256 "$out" | cut -d" " -f1)
         [ "$got" = "$sha" ] || { rm -f "$out"; echo "checksum mismatch for $name, stopping" >&2; exit 1; }

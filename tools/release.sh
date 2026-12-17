@@ -20,7 +20,7 @@ NOTES=$(awk -v v="$VERSION" '
 grep -q -E "^## $VERSION \(unreleased\)" CHANGELOG.md && { echo "CHANGELOG still says $VERSION is unreleased" >&2; exit 1; }
 
 PKG="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/skald/$VERSION/$(basename "$RPM")"
-curl -fsS --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$RPM" "$PKG" >/dev/null
+curl -fsS --retry 3 --retry-all-errors --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$RPM" "$PKG" >/dev/null
 echo "uploaded $(basename "$RPM")"
 
 INSTALL="Install: copy the RPM to the phone, allow untrusted software (Settings → System → Untrusted software), and open the file in the file manager. Details in the README."
@@ -37,7 +37,7 @@ json.dump({
 json.dump({"tag_name": tag, "name": "Skald " + version, "body": body,
            "draft": False, "prerelease": False}, open("build/github-release.json", "w"))
 ' "$CI_COMMIT_TAG" "$VERSION" "$NOTES" "$INSTALL" "$PKG" "$(basename "$RPM")"
-curl -fsS --header "JOB-TOKEN: $CI_JOB_TOKEN" --header "Content-Type: application/json" \
+curl -fsS --retry 3 --retry-all-errors --header "JOB-TOKEN: $CI_JOB_TOKEN" --header "Content-Type: application/json" \
     --data @build/release.json "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases" >/dev/null
 echo "released $CI_COMMIT_TAG on GitLab"
 

@@ -26,6 +26,12 @@ build:
     - tools/build-launcher.sh
     - tools/build-native.sh
     - tools/build-rpm.sh
+  cache:
+    # Jolla's packages for the sysroot (checked against Jolla's repo metadata
+    # on every download): keep them, so a release doesn't depend on fetching
+    # them again.
+    key: jolla-rpms
+    paths: [build/rpms/]
   artifacts:
     name: skald-$CI_COMMIT_SHORT_SHA
     paths: [dist/]
