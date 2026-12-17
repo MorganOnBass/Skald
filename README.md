@@ -40,7 +40,7 @@ Skald isn't made by, or affiliated with, Commodore or Jolla.
 ## Install
 
 1. Download the newest `skald-<version>-1.aarch64.rpm` from the
-   [Releases page](https://git.mackechnie.net/morgan/skald/-/releases).
+   [Releases page](https://github.com/MorganOnBass/Skald/releases).
 2. Copy it to the phone: over USB (the Callback appears as a media device;
    on a Mac you'll need an MTP app such as OpenMTP or MacDroid), or on a
    memory card.
@@ -114,6 +114,17 @@ No API keys on your server? Choose **Sign in with a password instead**.
   in every app. It's the phone; it's been reported to Commodore. Track
   changes in Skald don't pop, because gapless playback keeps the output
   open.
+
+## Bugs and ideas
+
+Open an issue on [GitHub](https://github.com/MorganOnBass/Skald/issues).
+Say which phone and Sailfish OS version you have, which server (and
+version), and what happened.
+
+Development happens on [git.mackechnie.net](https://git.mackechnie.net/morgan/skald);
+the GitHub repository is a mirror, and releases are built there and copied
+to GitHub. Pull requests on GitHub are welcome; they're applied on the
+main repository and come back through the mirror.
 
 ## Building from source
 
