@@ -139,10 +139,14 @@ void OfflineStore::load()
 {
     m_albums.clear();
     m_songFiles.clear();
+    m_wanted.clear();
     if (!m_available) {
         recount();
         return;
     }
+    QFile q(m_root + QStringLiteral("/queue.json"));
+    if (q.open(QIODevice::ReadOnly))
+        m_wanted = QJsonDocument::fromJson(q.readAll()).toVariant().toStringList();
     QDirIterator it(m_root, QDir::Dirs | QDir::NoDotAndDotDot);
     while (it.hasNext()) {
         QString dir = it.next();
@@ -162,6 +166,39 @@ void OfflineStore::load()
         }
     }
     recount();
+}
+
+void OfflineStore::saveWanted()
+{
+    if (!m_available)
+        return;
+    QFile q(m_root + QStringLiteral("/queue.json"));
+    if (m_wanted.isEmpty()) {
+        q.remove();
+        return;
+    }
+    if (q.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        q.write(QJsonDocument::fromVariant(m_wanted).toJson(QJsonDocument::Compact));
+}
+
+void OfflineStore::dropWantedIfComplete(const QString &albumId)
+{
+    if (m_wanted.contains(albumId) && albumState(albumId) == QLatin1String("done")) {
+        m_wanted.removeAll(albumId);
+        saveWanted();
+    }
+}
+
+QStringList OfflineStore::resumable() const
+{
+    QStringList out;
+    for (const QString &id : m_wanted) {
+        QString state = albumState(id);
+        if (m_albums.contains(id) && state != QLatin1String("queued")
+                && state != QLatin1String("downloading") && state != QLatin1String("done"))
+            out.append(id);
+    }
+    return out;
 }
 
 void OfflineStore::recount()
@@ -272,6 +309,10 @@ void OfflineStore::downloadAlbum(const QVariantMap &album, const QVariantList &s
         f.write(QJsonDocument::fromVariant(stored).toJson(QJsonDocument::Compact));
     f.close();
     m_albums.insert(albumId, stored);
+    if (!m_wanted.contains(albumId)) {
+        m_wanted.append(albumId);
+        saveWanted();
+    }
 
     if (!coverUrl.isEmpty() && !QFileInfo::exists(dir + QStringLiteral("/cover.jpg"))) {
         Job cover;
@@ -311,6 +352,8 @@ void OfflineStore::removeAlbum(const QString &albumId)
     QVariantMap album = m_albums.take(albumId);
     for (const QVariant &v : album.value(QStringLiteral("song")).toList())
         m_songFiles.remove(v.toMap().value(QStringLiteral("id")).toString());
+    m_wanted.removeAll(albumId);
+    saveWanted();
     recount();
     emit statusChanged();
 }
@@ -330,6 +373,9 @@ void OfflineStore::removeAll()
 
 void OfflineStore::cancel()
 {
+    // Stop means stop: don't pick these up again at the next start.
+    m_wanted.clear();
+    saveWanted();
     m_jobs.clear();
     m_retryTimer.stop();
     if (m_reply)
@@ -440,6 +486,7 @@ void OfflineStore::onFinished()
     }
     if (!m_active.songId.isEmpty())
         m_songFiles.insert(m_active.songId, m_active.path);
+    dropWantedIfComplete(m_active.albumId);
     recount();
     emit statusChanged();
     startNext();

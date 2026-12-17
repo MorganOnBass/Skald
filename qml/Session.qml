@@ -24,7 +24,7 @@ QtObject {
         property string downloadLocation: ""
         // "raw" or "opus<kbps>" (see Api.streamUrl).
         property string streamQualityWifi: "raw"
-        property string streamQualityMobile: "opus128"
+        property string streamQualityMobile: "opus160"
         property string downloadQuality: "raw"
     }
 
@@ -53,6 +53,46 @@ QtObject {
     function cover(albumId, coverArt, size) {
         var local = albumId ? offline.coverUrl(albumId) : ""
         return local !== "" ? local : api.coverUrl(coverArt, size)
+    }
+
+    // Pick up downloads that were unfinished when Skald last stopped, once
+    // there's a login and a network. The store keeps only album ids; the
+    // stream URLs (which carry the login token) are rebuilt here.
+    function resumeDownloads() {
+        if (!configured || network.route === "" || !offline.available)
+            return
+        var ids = offline.resumable
+        for (var i = 0; i < ids.length; i++) {
+            var stored = offline.album(ids[i])
+            var songs = stored.song || []
+            var quality = stored.skaldQuality || "raw"
+            var urls = []
+            for (var j = 0; j < songs.length; j++)
+                urls.push(api.streamUrl(songs[j].id, quality))
+            var meta = {}
+            for (var k in stored) {
+                if (k !== "song")
+                    meta[k] = stored[k]
+            }
+            console.log("skald: resuming download of", stored.name)
+            offline.downloadAlbum(meta, songs, urls, api.coverUrl(stored.coverArt, 600))
+        }
+    }
+
+    property Timer resumeTimer: Timer {
+        // Shortly after start, and again whenever the network or the card
+        // comes back.
+        interval: 3000
+        running: true
+        onTriggered: session.resumeDownloads()
+    }
+    property Connections resumeOnChange: Connections {
+        target: session.network
+        onRouteChanged: session.resumeTimer.restart()
+    }
+    property Connections resumeOnCard: Connections {
+        target: session.offline
+        onLocationChanged: session.resumeTimer.restart()
     }
 
     // Download a whole album. `album` is a getAlbum/getAlbumList2 album.
@@ -86,6 +126,8 @@ QtObject {
                 if (k !== "song")
                     meta[k] = full[k]
             }
+            // Remembered so an interrupted download resumes at the same quality.
+            meta.skaldQuality = quality
             offline.downloadAlbum(meta, songs, urls, api.coverUrl(full.coverArt, 600))
         })
     }

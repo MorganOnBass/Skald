@@ -23,6 +23,8 @@
 //   <albumId>/album.json        album and song metadata as the server gave it
 //   <albumId>/<songId>.<ext>    the original audio file
 //   <albumId>/cover.jpg         cover art
+//   queue.json                  ids of albums asked for and not yet complete,
+//                               so downloads resume after a restart
 // A file is written as <name>.part and renamed when complete, so a file
 // without .part is always whole. Download URLs carry the login token; they
 // are only kept in memory, never written to disk.
@@ -40,6 +42,9 @@ class OfflineStore : public QObject
     Q_PROPERTY(QString currentTitle READ currentTitle NOTIFY statusChanged)
     Q_PROPERTY(qreal currentProgress READ currentProgress NOTIFY progressChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY statusChanged)
+    // Albums asked for, not complete, and not queued right now: the app
+    // re-requests these (it has the login needed to build their URLs).
+    Q_PROPERTY(QStringList resumable READ resumable NOTIFY statusChanged)
 
 public:
     explicit OfflineStore(QObject *parent = nullptr);
@@ -61,6 +66,7 @@ public:
     QString currentTitle() const { return m_currentTitle; }
     qreal currentProgress() const { return m_progress; }
     QString lastError() const { return m_lastError; }
+    QStringList resumable() const;
 
     // `album` and `songs` are the server's getAlbum objects; `songUrls` are
     // the stream URLs for `songs`, in the same order.
@@ -95,6 +101,8 @@ private:
     };
 
     void load();
+    void saveWanted();
+    void dropWantedIfComplete(const QString &albumId);
     void checkAvailable();
     bool locationMounted() const;
     void recount();
@@ -114,6 +122,7 @@ private:
     QHash<QString, QVariantMap> m_albums;      // albumId -> album (+ "song" list)
     QHash<QString, QString> m_songFiles;       // songId -> complete file
     QList<Job> m_jobs;
+    QStringList m_wanted;
     Job m_active;
     QPointer<QNetworkReply> m_reply;
     QFile m_file;

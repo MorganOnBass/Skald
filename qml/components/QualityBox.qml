@@ -10,7 +10,7 @@ ComboBox {
     readonly property var options: [
         { value: "raw", text: "Original (FLAC, as stored)" },
         { value: "opus192", text: "Opus 192 kbps" },
-        { value: "opus160", text: "Opus 160 kbps" },
+        { value: "opus160", text: "Opus 160 kbps (recommended)" },
         { value: "opus128", text: "Opus 128 kbps" },
         { value: "opus96", text: "Opus 96 kbps" }
     ]
