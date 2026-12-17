@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStorageInfo>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrl>
@@ -23,11 +24,90 @@ QString albumSortKey(const QVariantMap &a)
 OfflineStore::OfflineStore(QObject *parent)
     : QObject(parent)
 {
-    m_root = QDir::homePath() + QStringLiteral("/.local/share/net.mackechnie/skald/offline");
-    QDir().mkpath(m_root);
     m_retryTimer.setSingleShot(true);
     connect(&m_retryTimer, &QTimer::timeout, this, &OfflineStore::startNext);
+    // Notice a memory card being inserted or removed.
+    m_mountTimer.setInterval(10000);
+    connect(&m_mountTimer, &QTimer::timeout, this, &OfflineStore::checkAvailable);
+    m_mountTimer.start();
+    setLocation(QString());
+}
+
+void OfflineStore::setLocation(const QString &location)
+{
+    QString loc = location;
+    while (loc.endsWith(QLatin1Char('/')))
+        loc.chop(1);
+    if (loc == m_location && !m_root.isEmpty())
+        return;
+    // Queued jobs point into the old place.
+    m_jobs.clear();
+    m_retryTimer.stop();
+    if (m_reply)
+        m_reply->abort();
+    m_location = loc;
+    m_root = loc.isEmpty() ? QDir::homePath() + QStringLiteral("/.local/share/net.mackechnie/skald/offline")
+                           : loc + QStringLiteral("/Skald");
+    m_available = loc.isEmpty() || locationMounted();
+    if (m_available)
+        QDir().mkpath(m_root);
     load();
+    emit locationChanged();
+    emit statusChanged();
+}
+
+// A card's mount point is an ordinary empty directory when the card is out:
+// only trust it when a filesystem is really mounted there.
+bool OfflineStore::locationMounted() const
+{
+    if (m_location.isEmpty())
+        return true;
+    QStorageInfo info(m_location);
+    return info.isValid() && info.isReady() && info.rootPath() == m_location;
+}
+
+void OfflineStore::checkAvailable()
+{
+    bool now = locationMounted();
+    if (now == m_available)
+        return;
+    m_available = now;
+    if (!now) {
+        m_jobs.clear();
+        m_retryTimer.stop();
+        if (m_reply)
+            m_reply->abort();
+    } else {
+        QDir().mkpath(m_root);
+    }
+    load();
+    emit locationChanged();
+    emit statusChanged();
+}
+
+qint64 OfflineStore::bytesFree() const
+{
+    if (!m_available)
+        return 0;
+    QStorageInfo info(m_location.isEmpty() ? QDir::homePath() : m_location);
+    return info.isValid() ? info.bytesAvailable() : 0;
+}
+
+QVariantList OfflineStore::volumes() const
+{
+    QVariantList out;
+    for (const QStorageInfo &v : QStorageInfo::mountedVolumes()) {
+        if (!v.isValid() || !v.isReady() || v.isReadOnly()
+                || !v.rootPath().startsWith(QStringLiteral("/run/media/")))
+            continue;
+        QVariantMap m;
+        m.insert(QStringLiteral("path"), v.rootPath());
+        m.insert(QStringLiteral("name"), v.name().isEmpty() ? QFileInfo(v.rootPath()).fileName() : v.name());
+        m.insert(QStringLiteral("bytesFree"), v.bytesAvailable());
+        m.insert(QStringLiteral("bytesTotal"), v.bytesTotal());
+        out.append(m);
+    }
+    return out;
 }
 
 OfflineStore::~OfflineStore()
@@ -59,6 +139,10 @@ void OfflineStore::load()
 {
     m_albums.clear();
     m_songFiles.clear();
+    if (!m_available) {
+        recount();
+        return;
+    }
     QDirIterator it(m_root, QDir::Dirs | QDir::NoDotAndDotDot);
     while (it.hasNext()) {
         QString dir = it.next();
@@ -83,10 +167,12 @@ void OfflineStore::load()
 void OfflineStore::recount()
 {
     qint64 total = 0;
-    QDirIterator it(m_root, QDir::Files, QDirIterator::Subdirectories);
-    while (it.hasNext()) {
-        it.next();
-        total += it.fileInfo().size();
+    if (m_available) {
+        QDirIterator it(m_root, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            it.next();
+            total += it.fileInfo().size();
+        }
     }
     m_bytesUsed = total;
     m_revision++;
@@ -148,7 +234,10 @@ QString OfflineStore::albumState(const QString &albumId) const
 QString OfflineStore::localUrl(const QString &songId) const
 {
     auto it = m_songFiles.constFind(songId);
-    return it == m_songFiles.constEnd() ? QString() : QUrl::fromLocalFile(it.value()).toString();
+    // Checked each time: a memory card can be pulled at any moment.
+    if (it == m_songFiles.constEnd() || !QFileInfo::exists(it.value()))
+        return QString();
+    return QUrl::fromLocalFile(it.value()).toString();
 }
 
 QString OfflineStore::coverUrl(const QString &albumId) const
@@ -168,6 +257,11 @@ void OfflineStore::downloadAlbum(const QVariantMap &album, const QVariantList &s
     QString albumId = album.value(QStringLiteral("id")).toString();
     if (albumId.isEmpty() || songs.size() != songUrls.size())
         return;
+    if (!m_available) {
+        m_lastError = QStringLiteral("The memory card isn't inserted");
+        emit statusChanged();
+        return;
+    }
     QString dir = albumDir(albumId);
     QDir().mkpath(dir);
 
@@ -226,6 +320,8 @@ void OfflineStore::removeAll()
     m_jobs.clear();
     if (m_reply)
         m_reply->abort();
+    if (!m_available)
+        return;
     QDir(m_root).removeRecursively();
     QDir().mkpath(m_root);
     load();

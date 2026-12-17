@@ -20,12 +20,14 @@ QtObject {
         property string salt: ""
         property string token: ""
         property bool scrobble: true
+        // Where downloads go: "" for the phone, or a memory card's mount point.
+        property string downloadLocation: ""
     }
 
     readonly property bool configured: settings.server !== "" && settings.user !== ""
                                        && settings.token !== "" && settings.salt !== ""
 
-    property OfflineStore offline: OfflineStore {}
+    property OfflineStore offline: OfflineStore { location: session.settings.downloadLocation }
     property Api api: Api { settings: session.settings; offline: session.offline }
     property Player player: Player { api: session.api; settings: session.settings; offline: session.offline }
 

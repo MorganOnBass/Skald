@@ -89,6 +89,46 @@ Page {
 
             SectionHeader { text: "Downloads" }
 
+            ComboBox {
+                id: locationBox
+                width: parent.width
+                label: "Download to"
+                // [{path, name}]: the phone first, then inserted cards. The saved
+                // card stays listed while it's out, so the choice isn't lost.
+                property var places: {
+                    var list = [{ path: "", name: "Phone" }]
+                    var saved = Session.settings.downloadLocation
+                    var vols = Session.offline.volumes()
+                    var seen = false
+                    for (var i = 0; i < vols.length; i++) {
+                        list.push({ path: vols[i].path,
+                                    name: "Memory card " + vols[i].name + " ("
+                                          + (vols[i].bytesFree / 1073741824).toFixed(0) + " GB free)" })
+                        if (vols[i].path === saved)
+                            seen = true
+                    }
+                    if (saved !== "" && !seen)
+                        list.push({ path: saved, name: "Memory card (not inserted)" })
+                    return list
+                }
+                currentIndex: {
+                    for (var i = 0; i < places.length; i++)
+                        if (places[i].path === Session.settings.downloadLocation)
+                            return i
+                    return 0
+                }
+                menu: ContextMenu {
+                    Repeater {
+                        model: locationBox.places
+                        MenuItem {
+                            text: modelData.name
+                            onClicked: Session.settings.downloadLocation = modelData.path
+                        }
+                    }
+                }
+                description: "Albums already downloaded stay where they are when you switch."
+            }
+
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * Theme.horizontalPageMargin
@@ -97,7 +137,11 @@ Page {
                 text: {
                     var o = Session.offline
                     var gb = (o.bytesUsed / 1073741824).toFixed(1)
-                    return o.albums.length + (o.albums.length === 1 ? " album, " : " albums, ") + gb + " GB on the phone"
+                    if (!o.available)
+                        return "The memory card isn't inserted."
+                    var place = o.location === "" ? "on the phone" : "on the memory card"
+                    return o.albums.length + (o.albums.length === 1 ? " album, " : " albums, ") + gb + " GB " + place
+                           + ", " + (o.bytesFree / 1073741824).toFixed(0) + " GB free"
                            + (o.busy ? "\nDownloading: " + o.pendingSongs + " songs left" : "")
                 }
             }

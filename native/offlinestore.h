@@ -16,8 +16,10 @@
 
 // Albums downloaded for offline listening.
 //
-// Layout, under ~/.local/share/net.mackechnie/skald/offline (the data
-// directory Sailjail gives the app):
+// `location` picks where: "" for the phone, under
+// ~/.local/share/net.mackechnie/skald/offline (the data directory Sailjail
+// gives the app), or the mount point of a memory card, under <card>/Skald
+// (needs the RemovableMedia permission). Layout either way:
 //   <albumId>/album.json        album and song metadata as the server gave it
 //   <albumId>/<songId>.<ext>    the original audio file
 //   <albumId>/cover.jpg         cover art
@@ -27,6 +29,9 @@
 class OfflineStore : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QString location READ location WRITE setLocation NOTIFY locationChanged)
+    Q_PROPERTY(bool available READ available NOTIFY locationChanged)
+    Q_PROPERTY(qint64 bytesFree READ bytesFree NOTIFY albumsChanged)
     Q_PROPERTY(QVariantList albums READ albums NOTIFY albumsChanged)
     Q_PROPERTY(int revision READ revision NOTIFY albumsChanged)
     Q_PROPERTY(qint64 bytesUsed READ bytesUsed NOTIFY albumsChanged)
@@ -39,6 +44,14 @@ class OfflineStore : public QObject
 public:
     explicit OfflineStore(QObject *parent = nullptr);
     ~OfflineStore() override;
+
+    QString location() const { return m_location; }
+    void setLocation(const QString &location);
+    // False when `location` is a memory card that isn't mounted.
+    bool available() const { return m_available; }
+    qint64 bytesFree() const;
+    // Mounted memory cards and USB sticks: [{path, name, bytesFree, bytesTotal}].
+    Q_INVOKABLE QVariantList volumes() const;
 
     QVariantList albums() const;
     int revision() const { return m_revision; }
@@ -66,6 +79,7 @@ public:
     Q_INVOKABLE QVariantMap album(const QString &albumId) const;
 
 signals:
+    void locationChanged();
     void albumsChanged();
     void statusChanged();
     void progressChanged();
@@ -81,6 +95,8 @@ private:
     };
 
     void load();
+    void checkAvailable();
+    bool locationMounted() const;
     void recount();
     void startNext();
     void onReadyRead();
@@ -90,7 +106,10 @@ private:
     QString albumDir(const QString &albumId) const;
     static QString songFileName(const QVariantMap &song);
 
+    QString m_location;
     QString m_root;
+    bool m_available = true;
+    QTimer m_mountTimer;
     QNetworkAccessManager m_net;
     QHash<QString, QVariantMap> m_albums;      // albumId -> album (+ "song" list)
     QHash<QString, QString> m_songFiles;       // songId -> complete file

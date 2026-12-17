@@ -13,6 +13,6 @@ Categories=AudioVideo;Audio;Player;
 X-Nemo-Application-Type=no-invoker
 
 [X-Sailjail]
-Permissions=Audio;Internet
+Permissions=Audio;Internet;RemovableMedia
 OrganizationName=net.mackechnie
 ApplicationName=skald
