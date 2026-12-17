@@ -1,78 +1,124 @@
 # Skald
 
-A Navidrome / Subsonic music player for Sailfish OS, built for the
-Commodore Callback 8020's keys: Up/Down move, Center plays or opens,
-Left goes back, Right (Options) opens the menu. Pure QML, no compile step.
+A music player for **Sailfish OS** that plays from your own **Navidrome**
+(or other Subsonic-compatible) server. It was written for the
+**Commodore Callback 8020**, so everything works from the keys, but it
+should run on any Sailfish OS 5 phone with a 64-bit ARM processor.
 
-What it does: artists (keypad 2–9 jumps to a letter), recently added /
-played, most played, random albums, starred albums and songs, playlists,
-search, a random 100-song mix, a play queue, lock-screen and headset
-controls (MPRIS), and play reporting (scrobbling) to the server. Songs
-stream untouched (`format=raw`), so FLAC stays FLAC.
+Skald isn't made by, or affiliated with, Commodore or Jolla.
 
-Skald signs in with an OpenSubsonic API key (Navidrome 0.65+: in the web
-page, Settings → Players & API keys → Create). The key is revocable and
-isn't derived from your password. For servers without API keys there's a
-password fallback, which stores the Subsonic token (md5 of password + salt)
-and the salt, never the password. Either way it lives in dconf under
-`/apps/skald`.
+## What it does
 
-## Developing against a phone
+- **Browse your library**: artists (on the keypad, 2–9 jump to a letter the
+  way old phones typed: press 7 once for P, twice for Q), recently added,
+  recently played, most played, random albums, starred albums and songs,
+  playlists, search, and a 100-song random mix.
+- **Built for the keys**: Up/Down move, Center plays or opens, Left goes
+  back, and Right (Options) opens the menu on every page. On Now Playing,
+  Center plays and pauses and the navigation pad's left/right skip tracks.
+- **Gapless playback**: live albums and continuous records play without
+  gaps between tracks.
+- **Offline albums**: download albums to the phone or a memory card and
+  play them without a connection. Interrupted downloads carry on when
+  Skald next starts.
+- **Your choice of quality**: the original files (FLAC stays FLAC, for the
+  Callback's DAC), or Opus at 96–192 kbps, set separately for Wi-Fi,
+  mobile data and downloads. Opus keeps albums gapless.
+- **Lock-screen and headset controls**, and **play reporting** to your
+  server (play counts, recently played) if you want it.
 
-Needs Developer mode on the phone and an SSH host `callback` (override with
-`SKALD_HOST`).
+## What you need
 
-One-time setup, as root on the phone (asks for the developer password):
+- A phone with **Sailfish OS 5.3 or newer** on 64-bit ARM (aarch64).
+  Tested on the Commodore Callback 8020.
+- A **Navidrome** server. Version **0.65 or newer** lets Skald sign in with
+  an API key, which is the recommended way. Older Navidrome versions and
+  other Subsonic servers work with a password instead.
+- For Opus streaming or downloads, transcoding on the server. Navidrome does
+  this out of the box when ffmpeg is installed.
 
-    ssh -t callback 'devel-su install -d -o defaultuser -g defaultuser /usr/share/skald'
-    tools/deploy.sh
-    ssh -t callback 'devel-su sh -c "install -m 755 /usr/share/skald/skald /usr/bin/skald && cp /usr/share/skald/skald.desktop /usr/share/applications/"'
+## Install
 
-Repeat the last line whenever the launcher or `skald.desktop` changes;
-`deploy.sh` warns you. Changes under `qml/` need no root.
+1. Download the newest `skald-<version>-1.aarch64.rpm` from the
+   [Releases page](https://git.mackechnie.net/morgan/skald/-/releases).
+2. Copy it to the phone: over USB (the Callback appears as a media device;
+   on a Mac you'll need an MTP app such as OpenMTP or MacDroid), or on a
+   memory card.
+3. On the phone, allow apps from outside the store: **Settings → System →
+   Untrusted software → Allow untrusted software**.
+4. Open the file: **Settings → System → Storage → User data**, then
+   **Options → File manager**, find the RPM and select it, and confirm the
+   install.
 
-Why it's like this:
-- The .desktop file has to be a real file in `/usr/share/applications`:
-  the sandbox service (sailjaild) ignores symlinks and
-  `~/.local/share/applications`, and the app then silently fails to start
-  ("Invalid application name").
-- `/usr/bin/skald` is a tiny C launcher (`launcher/skald.c`, built in Docker
-  by `tools/build-launcher.sh`) that sets `SOUP_FORCE_HTTP1=1` and calls
-  `SailfishApp::main`. Over HTTP/2 the phone's GStreamer/libsoup3 never
-  resumed a paused download, so long tracks stopped after ~80 s. Sailjail
-  can't set environment variables and only lets the Exec binary into the
-  sandbox, so `env` in Exec doesn't work.
+Skald appears in the app grid. The first time it starts, Sailfish asks you
+to allow its permissions: **Audio** and **Internet** to play music, and
+**Removable media** so downloads can go on a memory card.
 
-Apps started from SSH get their window closed by the compositor, so start
-Skald from the app grid. After the one-time setup nothing needs root:
+To update, install a newer RPM the same way. Your settings and downloads
+stay.
 
-    tools/deploy.sh     # copy qml/, the .desktop file and the icon to /usr/share/skald
-    tools/login.sh      # sign in from a computer with an API key (no keypad typing)
+## Sign in
 
-Launched from the app grid it runs in Sailjail with the Audio and Internet
-permissions.
+1. In Navidrome's web page, open **Settings → Players & API keys →
+   Create**, give it a name (say "Callback"), and **copy the key**. It's
+   only shown until you save.
+2. In Skald, open **Settings** (Options on the main page), enter your
+   server address (for example `https://music.example.net`) and the key,
+   and choose **Connect**.
 
-### The native module (gapless playback)
+A key is 26 characters, which is a lot of keypad typing. If you have
+Developer mode and a computer, `tools/login.sh` in this repository writes it
+to the phone over SSH instead.
 
-QtMultimedia 5.6's GStreamer backend can't play gaplessly, so
-`native/` is a small C++ QML module, `GaplessPlayer`, that drives
-GStreamer's playbin directly and hands it the next track in
-`about-to-finish`. Build it with `tools/build-native.sh` (Docker; on an
-Apple Silicon Mac it runs natively): it downloads Jolla's own RPMs for the
-phone's release as a sysroot, compiles with GCC 13 (the phone's libstdc++),
-and runs Jolla's arm64 `moc` through Jolla's `ld.so`. The result,
-`qml/native/libskaldnative.so`, ships with `tools/deploy.sh`; no root.
+No API keys on your server? Choose **Sign in with a password instead**.
 
-Import it as `import qml.native 1.0`: SailfishApp puts `/usr/share/skald`
-on the QML import path, so the directory is the module `qml.native` (the
-qmldir `module` line must match), and Qt 5.6 only shows C++ types to a
-versioned import.
+## Privacy and security
 
-The player logs to `~/.cache/net.mackechnie/skald/player.log` on the phone
-(the journal isn't readable without root).
+- Skald only talks to **your server**. No analytics, no accounts, no third
+  parties.
+- **The login.** With an API key, Skald stores the key, never your password.
+  You can revoke the key in Navidrome at any time. With the password
+  fallback it stores the Subsonic token (an MD5 of the password and a random
+  salt), not the password itself, but that token can be used to guess the
+  password offline, so prefer API keys. Either way it's kept in the phone's
+  settings store (dconf, under `/apps/skald`), which other apps that run
+  *outside* the Sailfish sandbox under your user can read.
+- **Use HTTPS.** Skald warns you about plain `http://` addresses: they send
+  your login and your music unencrypted.
+- **Your server's logs.** Subsonic clients, Skald included, send the login
+  in the address of every request, so a web server or reverse proxy that
+  logs full addresses writes your key into its logs. If yours does, redact
+  the `apiKey`, `t`, `s`, `p` and `jwt` query parameters. In Caddy:
 
-Qt on Sailfish is 5.6, so JavaScript is ES5: `var`, `function`, no arrow
-functions or template strings. Shared state lives in the `Session`
-singleton (`qml/Session.qml`), because pages built by Silica's page stack
-can't see ids in `skald.qml`. (It isn't called `Skald.qml` because macOS
-can't tell that apart from `skald.qml`.)
+  ```
+  log {
+      output file /var/log/caddy/music.access.log
+      format filter {
+          request>uri query {
+              replace apiKey REDACTED
+              replace t REDACTED
+              replace s REDACTED
+              replace p REDACTED
+              replace jwt REDACTED
+          }
+          wrap json
+      }
+  }
+  ```
+- Skald runs inside Sailfish's app sandbox (Sailjail) with only the
+  permissions listed above.
+
+## Known issues
+
+- On the Callback, the headphone output pops when playback starts or stops,
+  in every app. It's the phone; it's been reported to Commodore. Track
+  changes in Skald don't pop, because gapless playback keeps the output
+  open.
+
+## Building from source
+
+See [HACKING.md](HACKING.md).
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).
