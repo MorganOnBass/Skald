@@ -11,6 +11,8 @@ QtObject {
     property QtObject api
     property QtObject settings
     property QtObject offline
+    // Streaming quality for tracks not downloaded: "raw" or "opus<kbps>".
+    property string quality: "raw"
 
     property var queue: []
     property int index: -1
@@ -18,7 +20,9 @@ QtObject {
     readonly property bool hasNext: index + 1 < queue.length
     readonly property bool playing: engine.playing
     readonly property bool buffering: current !== null && engine.loading
-    readonly property int position: engine.position
+    // engine.position counts from where the current stream started; a
+    // transcoded stream resumed mid-track starts at _offset.
+    readonly property int position: engine.position + _offset
     // The server's length; GStreamer's own guess for streams can be far off.
     readonly property int duration: current && current.duration ? current.duration * 1000
                                                                : Math.max(0, engine.duration)
@@ -37,6 +41,19 @@ QtObject {
     readonly property int _maxRetries: 5
     property int _retries: 0
     property bool _pausedByPolicy: false
+    property int _offset: 0
+
+    // What's playing, for Now Playing: "FLAC", "Opus 128 kbps", "Downloaded".
+    readonly property string sourceLabel: {
+        if (!current || _currentUrl === "")
+            return ""
+        if (_currentUrl.indexOf("file:") === 0)
+            return "Downloaded" + (current.suffix ? " · " + current.suffix.toUpperCase() : "")
+        var m = /maxBitRate=(\d+)/.exec(_currentUrl)
+        if (_currentUrl.indexOf("format=opus") >= 0 && m)
+            return "Opus " + m[1] + " kbps"
+        return current.suffix ? current.suffix.toUpperCase() : ""
+    }
 
     function playQueue(songs, start, shuffle) {
         var list = songs.slice(0)
@@ -114,10 +131,15 @@ QtObject {
     function previous() {
         if (!current)
             return
-        if (engine.position > 3000 || index <= 0)
-            engine.seek(0)
-        else
+        if (position > 3000 || index <= 0) {
+            // Transcoded streams can't seek: start the track over instead.
+            if (_isStream(_currentUrl) && _currentUrl.indexOf("format=opus") >= 0)
+                _go(index)
+            else
+                engine.seek(0)
+        } else {
             _go(index - 1)
+        }
     }
 
     property bool _ended: false
@@ -135,13 +157,18 @@ QtObject {
     }
 
     // The downloaded file when there is one, otherwise the stream.
-    function _urlFor(song) {
+    function _urlFor(song, offsetSec) {
         var local = offline ? offline.localUrl(song.id) : ""
-        return local !== "" ? local : api.streamUrl(song.id)
+        return local !== "" ? local : api.streamUrl(song.id, quality, offsetSec || 0)
+    }
+
+    function _isStream(url) {
+        return url !== "" && url.indexOf("file:") !== 0
     }
 
     // Bookkeeping for a track that has just become current.
     function _trackStarted() {
+        _offset = 0
         _scrobbled = false
         _ended = false
         _maxPosition = 0
@@ -181,7 +208,17 @@ QtObject {
                 return
             player.errorText = ""
             player.active = true
-            player.engine.play(player._currentUrl, player._maxPosition)
+            if (player._isStream(player._currentUrl) && player._currentUrl.indexOf("format=opus") >= 0) {
+                // A transcoded stream has no byte ranges: ask the server to
+                // start the transcode where we stopped.
+                var sec = Math.floor(player._maxPosition / 1000)
+                player._currentUrl = player._urlFor(player.current, sec)
+                player._offset = sec * 1000
+                player.engine.play(player._currentUrl, 0)
+            } else {
+                player._offset = 0
+                player.engine.play(player._currentUrl, player._maxPosition)
+            }
         }
     }
 
@@ -231,6 +268,7 @@ QtObject {
         }
 
         onPositionChanged: {
+            var position = player.position
             if (position > player._maxPosition)
                 player._maxPosition = position
             if (player._scrobbled || !player.current || player.duration <= 0)

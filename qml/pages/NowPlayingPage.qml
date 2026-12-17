@@ -108,6 +108,15 @@ Page {
                 color: Theme.secondaryColor
                 text: page.song ? (page.song.album || "") + (page.song.year ? " · " + page.song.year : "") : ""
             }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                visible: text !== ""
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: Session.player.sourceLabel
+            }
 
             // Progress. Not a Slider: left and right are for skipping.
             Item {

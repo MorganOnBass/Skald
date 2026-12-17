@@ -41,9 +41,22 @@ QtObject {
         return normalizeServer(settings.server) + "/rest/" + endpoint + ".view?" + _query(params || {})
     }
 
-    // format=raw: the original file, untouched, for the DAC.
-    function streamUrl(id) {
-        return url("stream", { id: id, format: "raw" })
+    // quality: "raw" (the original file, untouched, for the DAC) or
+    // "opus<kbps>", transcoded by the server. Opus rather than MP3/AAC because
+    // it carries its own encoder delay and end trimming, so albums stay
+    // gapless. offsetSec starts a transcoded stream part-way in (OpenSubsonic
+    // transcodeOffset); originals resume by byte range instead.
+    function streamUrl(id, quality, offsetSec) {
+        var params = { id: id }
+        if (!quality || quality === "raw") {
+            params.format = "raw"
+        } else {
+            params.format = "opus"
+            params.maxBitRate = parseInt(quality.replace("opus", ""), 10)
+        }
+        if (offsetSec > 0)
+            params.timeOffset = offsetSec
+        return url("stream", params)
     }
 
     function coverUrl(coverArt, size) {

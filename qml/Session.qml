@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick 2.6
 import Nemo.Configuration 1.0
 import Nemo.KeepAlive 1.2
+import MeeGo.Connman 0.2
 import qml.native 1.0
 
 // Everything the pages share: settings, the Subsonic API, downloads and the
@@ -22,6 +23,10 @@ QtObject {
         property bool scrobble: true
         // Where downloads go: "" for the phone, or a memory card's mount point.
         property string downloadLocation: ""
+        // "raw" or "opus<kbps>" (see Api.streamUrl).
+        property string streamQualityWifi: "raw"
+        property string streamQualityMobile: "opus128"
+        property string downloadQuality: "raw"
     }
 
     readonly property bool configured: settings.server !== "" && settings.user !== ""
@@ -29,7 +34,16 @@ QtObject {
 
     property OfflineStore offline: OfflineStore { location: session.settings.downloadLocation }
     property Api api: Api { settings: session.settings; offline: session.offline }
-    property Player player: Player { api: session.api; settings: session.settings; offline: session.offline }
+    property NetworkTechnology wifi: NetworkTechnology { path: "/net/connman/technology/wifi" }
+    readonly property bool onWifi: wifi.connected
+    readonly property string streamQuality: onWifi ? settings.streamQualityWifi : settings.streamQualityMobile
+
+    property Player player: Player {
+        api: session.api
+        settings: session.settings
+        offline: session.offline
+        quality: session.streamQuality
+    }
 
     // Keep the phone awake while albums download.
     property KeepAlive downloadKeepAlive: KeepAlive { enabled: session.offline.busy }
@@ -46,10 +60,26 @@ QtObject {
             if (err)
                 return
             var full = r.album
-            var songs = full.song || []
+            var quality = settings.downloadQuality
+            var songs = []
             var urls = []
-            for (var i = 0; i < songs.length; i++)
-                urls.push(api.streamUrl(songs[i].id))
+            var serverSongs = full.song || []
+            for (var i = 0; i < serverSongs.length; i++) {
+                var s = serverSongs[i]
+                if (quality !== "raw") {
+                    // Saved as Ogg Opus: record that, so the file gets .opus.
+                    var t = {}
+                    for (var key in s)
+                        t[key] = s[key]
+                    t.suffix = "opus"
+                    t.contentType = "audio/ogg"
+                    t.bitRate = parseInt(quality.replace("opus", ""), 10)
+                    delete t.size
+                    s = t
+                }
+                songs.push(s)
+                urls.push(api.streamUrl(s.id, quality))
+            }
             var meta = {}
             for (var k in full) {
                 if (k !== "song")

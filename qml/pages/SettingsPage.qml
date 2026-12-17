@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import ".."
+import "../components"
 
 Page {
     id: page
@@ -128,6 +129,12 @@ Page {
                 }
                 description: "Albums already downloaded stay where they are when you switch."
             }
+            QualityBox {
+                label: "Download quality"
+                value: Session.settings.downloadQuality
+                onChosen: Session.settings.downloadQuality = value
+                description: "Applies to albums downloaded from now on. Opus 160 is about a sixth the size of FLAC."
+            }
 
             Label {
                 x: Theme.horizontalPageMargin
@@ -158,6 +165,18 @@ Page {
                 onClicked: remorse.execute("Deleting all downloads", function() { Session.offline.removeAll() })
             }
             SectionHeader { text: "Playback" }
+
+            QualityBox {
+                label: "Streaming on Wi-Fi"
+                value: Session.settings.streamQualityWifi
+                onChosen: Session.settings.streamQualityWifi = value
+            }
+            QualityBox {
+                label: "Streaming on mobile data"
+                value: Session.settings.streamQualityMobile
+                onChosen: Session.settings.streamQualityMobile = value
+                description: Session.onWifi ? "On Wi-Fi now." : "On mobile data now."
+            }
 
             TextSwitch {
                 text: "Report plays"
