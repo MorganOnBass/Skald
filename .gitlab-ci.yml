@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds run on macpuck (Apple Silicon, so arm64 Linux containers are native)
+# through a protected, project-only runner: only main and v* tags build, so
+# merge requests from forks never run code on it.
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+default:
+  tags: [macpuck, arm64]
+
+variables:
+  CONTAINER: podman
+  GIT_DEPTH: "0"
+
+stages: [build, release]
+
+build:
+  stage: build
+  before_script:
+    - podman machine inspect --format '{{.State}}' | grep -q running || podman machine start
+  script:
+    - tools/build-launcher.sh
+    - tools/build-native.sh
+    - tools/build-rpm.sh
+  artifacts:
+    name: skald-$CI_COMMIT_SHORT_SHA
+    paths: [dist/]
+    expire_in: 30 days
+
+release:
+  stage: release
+  rules:
+    - if: $CI_COMMIT_TAG
+  script:
+    - tools/release.sh

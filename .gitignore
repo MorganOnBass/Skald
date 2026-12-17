@@ -2,3 +2,4 @@
 *.rpm
 build/
 qml/native/*.so
+dist/

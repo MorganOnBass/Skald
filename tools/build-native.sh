@@ -8,6 +8,7 @@
 # dynamic loader so the container's older glibc doesn't matter.
 set -eu
 cd "$(dirname "$0")/.."
+CONTAINER=${CONTAINER:-docker}   # or podman (the CI runner)
 
 RELEASE=${SAILFISH_RELEASE:-5.3.0.27}
 REPO=https://releases.jolla.com/releases/$RELEASE/jolla/aarch64
@@ -47,9 +48,9 @@ for p in re.findall(r"<package type=\"rpm\">.*?</package>", x, re.S):
     touch "$STAMP"
 fi
 
-docker build -q --platform linux/arm64 -t skald-build native >/dev/null
+$CONTAINER build -q --platform linux/arm64 -t skald-build native >/dev/null
 
-docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh -eu -c '
+$CONTAINER run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh -eu -c '
     SR=/src/build/sysroot
     if [ ! -d $SR/usr/include/qt5 ]; then
         rm -rf $SR; mkdir -p $SR

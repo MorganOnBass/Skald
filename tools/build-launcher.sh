@@ -5,7 +5,8 @@
 # gcc:14 is Debian bookworm, glibc 2.36: older than the phone's 2.41.
 set -eu
 cd "$(dirname "$0")/.."
+CONTAINER=${CONTAINER:-docker}   # or podman (the CI runner)
 mkdir -p build
-docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src gcc:14 \
+$CONTAINER run --rm --platform linux/arm64 -v "$PWD:/src" -w /src docker.io/library/gcc:14 \
     gcc -O2 -Wall -Wextra -o build/skald launcher/skald.c -ldl
 file build/skald
