@@ -2,11 +2,12 @@
 Type=Application
 Name=Skald
 Icon=/usr/share/skald/skald.png
-# SOUP_FORCE_HTTP1: GStreamer streams through libsoup3, which uses HTTP/2
-# over HTTPS, and a paused HTTP/2 download never resumed, so long tracks
-# stopped after ~80 s of buffered audio. HTTP/1.1 resumes fine.
-# no-invoker because the booster can't launch through env.
-Exec=/usr/bin/env SOUP_FORCE_HTTP1=1 /usr/bin/sailfish-qml skald
+# /usr/bin/skald (launcher/skald.c) is `sailfish-qml skald` plus
+# SOUP_FORCE_HTTP1=1, so streams use HTTP/1.1: a paused HTTP/2 download never
+# resumed and long tracks stopped after ~80 s. Sailjail can't set environment
+# variables and only lets the Exec binary into the sandbox, hence a binary.
+# no-invoker: the booster would start Qt before the launcher sets the variable.
+Exec=/usr/bin/skald
 Comment=Music from your Navidrome (Subsonic) server
 Categories=AudioVideo;Audio;Player;
 X-Nemo-Application-Type=no-invoker

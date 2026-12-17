@@ -22,12 +22,22 @@ One-time setup, as root on the phone (asks for the developer password):
 
     ssh -t callback 'devel-su install -d -o defaultuser -g defaultuser /usr/share/skald'
     tools/deploy.sh
-    ssh -t callback 'devel-su cp /usr/share/skald/skald.desktop /usr/share/applications/'
+    ssh -t callback 'devel-su sh -c "install -m 755 /usr/share/skald/skald /usr/bin/skald && cp /usr/share/skald/skald.desktop /usr/share/applications/"'
 
-The .desktop file has to be a real file in `/usr/share/applications`: the
-sandbox service (sailjaild) ignores symlinks and `~/.local/share/applications`,
-and then the app silently fails to start ("Invalid application name").
-Repeat the `cp` whenever `skald.desktop` changes; `deploy.sh` warns you.
+Repeat the last line whenever the launcher or `skald.desktop` changes;
+`deploy.sh` warns you. Changes under `qml/` need no root.
+
+Why it's like this:
+- The .desktop file has to be a real file in `/usr/share/applications`:
+  the sandbox service (sailjaild) ignores symlinks and
+  `~/.local/share/applications`, and the app then silently fails to start
+  ("Invalid application name").
+- `/usr/bin/skald` is a tiny C launcher (`launcher/skald.c`, built in Docker
+  by `tools/build-launcher.sh`) that sets `SOUP_FORCE_HTTP1=1` and calls
+  `SailfishApp::main`. Over HTTP/2 the phone's GStreamer/libsoup3 never
+  resumed a paused download, so long tracks stopped after ~80 s. Sailjail
+  can't set environment variables and only lets the Exec binary into the
+  sandbox, so `env` in Exec doesn't work.
 
 Apps started from SSH get their window closed by the compositor, so start
 Skald from the app grid. After the one-time setup nothing needs root:
