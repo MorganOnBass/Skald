@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import ".."
@@ -59,6 +60,17 @@ Page {
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 EnterKey.onClicked: (page.usePassword ? userField : keyField).focus = true
+            }
+
+            Label {
+                visible: /^http:\/\//i.test(serverField.text.trim())
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.errorColor
+                text: "Plain http:// sends your login and music unencrypted. Use https:// unless this server "
+                      + "is only on your own network."
             }
 
             // API key: the recommended way in.

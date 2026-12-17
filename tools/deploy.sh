@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copy Skald onto the phone. Needs the one-time setup in the README
 # (/usr/share/skald owned by defaultuser). Doesn't touch anything else.
 set -eu

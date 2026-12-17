@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build qml/native/libskaldnative.so for the phone (aarch64, Qt 5.6, GStreamer).
 #
 # Headers and libraries are Jolla's own RPMs for the phone's release (public
@@ -25,16 +26,23 @@ if [ ! -f "$STAMP" ]; then
     primary=$(grep -o 'repodata/[^"]*primary.xml.gz' build/rpms/repomd.xml | head -1)
     curl -fsS "$REPO/$primary" | gunzip -c > build/rpms/primary.xml
     for name in $PKGS; do
-        loc=$(python3 -I -c '
+        set -- $(python3 -I -c '
 import re, sys
 x = open("build/rpms/primary.xml").read()
 for p in re.findall(r"<package type=\"rpm\">.*?</package>", x, re.S):
     if re.search(r"<name>(.*?)</name>", p).group(1) == sys.argv[1] and "<arch>aarch64</arch>" in p:
-        print(re.search(r"<location href=\"(.*?)\"", p).group(1)); break
+        loc = re.search(r"<location href=\"(.*?)\"", p).group(1)
+        sha = re.search(r"<checksum type=\"sha256\"[^>]*>([0-9a-f]{64})</checksum>", p).group(1)
+        print(loc, sha); break
 ' "$name")
-        [ -n "$loc" ] || { echo "package $name not found in $REPO" >&2; exit 1; }
+        loc=${1:-}; sha=${2:-}
+        [ -n "$loc" ] && [ -n "$sha" ] || { echo "package $name not found in $REPO" >&2; exit 1; }
         echo "  $name"
-        curl -fsS "$REPO/$loc" -o "build/rpms/$(basename "$loc")"
+        out="build/rpms/$(basename "$loc")"
+        curl -fsS "$REPO/$loc" -o "$out"
+        # The repo metadata came over HTTPS from Jolla; hold every package to it.
+        got=$(shasum -a 256 "$out" | cut -d" " -f1)
+        [ "$got" = "$sha" ] || { rm -f "$out"; echo "checksum mismatch for $name, stopping" >&2; exit 1; }
     done
     touch "$STAMP"
 fi
@@ -50,7 +58,7 @@ docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh -eu
     LDSO=$(ls $SR/lib/ld-linux-aarch64.so.1 $SR/usr/lib/ld-linux-aarch64.so.1 2>/dev/null | head -1)
     moc() { "$LDSO" --library-path $SR/lib64:$SR/usr/lib64 $SR/usr/lib64/qt5/bin/moc "$@"; }
 
-    O=build/native; mkdir -p $O
+    O=build/native; rm -rf $O; mkdir -p $O
     for h in native/*.h; do moc "$h" -o $O/moc_$(basename "$h" .h).cpp; done
     moc native/plugin.cpp -o $O/plugin.moc
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef SKALD_GAPLESSPLAYER_H
 #define SKALD_GAPLESSPLAYER_H
 

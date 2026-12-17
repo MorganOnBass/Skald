@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick 2.6
 
 // Subsonic / OpenSubsonic REST client. Qt 5.6 means ES5: var, no arrows.

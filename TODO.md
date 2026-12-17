@@ -8,7 +8,7 @@ and it sounds bad through headphones. Turned off on the phone.
 ## Headphone pop when playback starts or stops (phone bug, reported)
 
 Any app: the stock Playback app pops too (tested 2026-12-16), so it is the
-phone's audio output. Reported to Commodore as issue 3444216798.
+phone's audio output. Reported to Commodore.
 
 Since gapless playback (native player, 2026-12-16) track changes no longer
 pop: the output stays open from one track to the next. What's left is the

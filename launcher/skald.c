@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 /*
  * Skald's launcher: a stand-in for `sailfish-qml skald` that sets one
  * environment variable first.

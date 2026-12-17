@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First public version.
+
+- Browse a Navidrome / Subsonic library: artists (keypad 2–9 jumps to a
+  letter), recently added, recently played, most played, random albums,
+  starred albums and songs, playlists, search, and a 100-song random mix.
+- Built for the Commodore Callback 8020's keys: Up/Down, Center, Left
+  (back) and Right (Options) work on every page.
+- Gapless playback through a small native GStreamer player; a stream that
+  drops mid-track picks up where it stopped.
+- Lock-screen and headset controls (MPRIS), play reporting (scrobbling).
+- Offline album downloads, to the phone or a memory card, resumed after a
+  restart.
+- Streaming and download quality: the original file, or Opus at 96–192
+  kbps (separate settings for Wi-Fi, mobile data and downloads).
+- Sign in with an OpenSubsonic API key (Navidrome 0.65+), with a password
+  fallback for other servers.

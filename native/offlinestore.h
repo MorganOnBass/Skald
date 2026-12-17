@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef SKALD_OFFLINESTORE_H
 #define SKALD_OFFLINESTORE_H
 

@@ -1,11 +1,9 @@
-#include <QDir>
-#include <QFile>
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <QQmlExtensionPlugin>
-#include <QStandardPaths>
 #include <QtQml>
 
+#include "covercache.h"
 #include "gaplessplayer.h"
-#include "nativeinfo.h"
 #include "networkinfo.h"
 #include "offlinestore.h"
 
@@ -21,22 +19,10 @@ class SkaldNativePlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
-        debugLog(QStringLiteral("registerTypes uri=\"%1\"").arg(QString::fromUtf8(uri)));
-        qmlRegisterType<NativeInfo>(uri, 1, 0, "NativeInfo");
         qmlRegisterType<GaplessPlayer>(uri, 1, 0, "GaplessPlayer");
         qmlRegisterType<OfflineStore>(uri, 1, 0, "OfflineStore");
         qmlRegisterType<NetworkInfo>(uri, 1, 0, "NetworkInfo");
-    }
-
-    // Debug notes in the app's sandbox-writable cache dir, readable over SSH:
-    // ~/.cache/net.mackechnie/skald/native.log
-    static void debugLog(const QString &line)
-    {
-        QString dir = QDir::homePath() + QStringLiteral("/.cache/net.mackechnie/skald");
-        QDir().mkpath(dir);
-        QFile f(dir + QStringLiteral("/native.log"));
-        if (f.open(QIODevice::Append | QIODevice::Text))
-            f.write((line + QLatin1Char('\n')).toUtf8());
+        qmlRegisterType<CoverCache>(uri, 1, 0, "CoverCache");
     }
 };
 

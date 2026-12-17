@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick 2.6
 import Amber.Mpris 1.0
 import Nemo.KeepAlive 1.2
@@ -184,8 +185,12 @@ QtObject {
         mpris.metaData.contributingArtist = s.artist || ""
         mpris.metaData.albumTitle = s.album || ""
         mpris.metaData.duration = (s.duration || 0) * 1000
+        // Never the server URL: it carries the API key, and MPRIS metadata is
+        // readable by anything on the session bus. A file on the phone only.
         var local = offline ? offline.coverUrl(s.albumId) : ""
-        mpris.metaData.artUrl = local !== "" ? local : api.coverUrl(s.coverArt, 300)
+        if (local === "" && s.coverArt)
+            local = covers.fetch(s.coverArt, api.coverUrl(s.coverArt, 300))
+        mpris.metaData.artUrl = local
     }
 
     // True when the current track stopped well short of its real length.
@@ -279,6 +284,13 @@ QtObject {
                 if (player.settings.scrobble)
                     player.api.call("scrobble", { id: player.current.id, submission: true }, null)
             }
+        }
+    }
+
+    property CoverCache covers: CoverCache {
+        onReady: {
+            if (player.current && player.current.coverArt === key)
+                player.mpris.metaData.artUrl = fileUrl
         }
     }
 

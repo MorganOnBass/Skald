@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Sign Skald in from a computer, so nobody has to type a 26-character key on
 # a phone keypad. Uses an OpenSubsonic API key (Navidrome 0.65+: Settings >
 # Players & API keys > Create). The key is checked against the server, then

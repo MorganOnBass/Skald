@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build container for Skald's native QML module.
 # GCC 13 to match the phone's libstdc++ (6.0.32). Headers and libraries come
 # from Jolla's own RPMs, unpacked into build/sysroot by tools/build-native.sh.
