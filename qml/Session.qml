@@ -2,7 +2,6 @@ pragma Singleton
 import QtQuick 2.6
 import Nemo.Configuration 1.0
 import Nemo.KeepAlive 1.2
-import MeeGo.Connman 0.2
 import qml.native 1.0
 
 // Everything the pages share: settings, the Subsonic API, downloads and the
@@ -34,8 +33,10 @@ QtObject {
 
     property OfflineStore offline: OfflineStore { location: session.settings.downloadLocation }
     property Api api: Api { settings: session.settings; offline: session.offline }
-    property NetworkTechnology wifi: NetworkTechnology { path: "/net/connman/technology/wifi" }
-    readonly property bool onWifi: wifi.connected
+    // Mobile quality only when the phone is really routing over cellular;
+    // Wi-Fi, ethernet, unknown or offline all count as "not mobile".
+    property NetworkInfo network: NetworkInfo {}
+    readonly property bool onWifi: network.route !== "cellular"
     readonly property string streamQuality: onWifi ? settings.streamQualityWifi : settings.streamQualityMobile
 
     property Player player: Player {

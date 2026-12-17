@@ -175,7 +175,9 @@ Page {
                 label: "Streaming on mobile data"
                 value: Session.settings.streamQualityMobile
                 onChosen: Session.settings.streamQualityMobile = value
-                description: Session.onWifi ? "On Wi-Fi now." : "On mobile data now."
+                description: Session.network.route === "cellular" ? "On mobile data now."
+                             : Session.network.route === "" ? "Offline now."
+                             : "On " + (Session.network.route === "wifi" ? "Wi-Fi" : Session.network.route) + " now."
             }
 
             TextSwitch {

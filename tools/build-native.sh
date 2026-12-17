@@ -12,6 +12,7 @@ RELEASE=${SAILFISH_RELEASE:-5.3.0.27}
 REPO=https://releases.jolla.com/releases/$RELEASE/jolla/aarch64
 PKGS="glibc glibc-devel glibc-headers linux-glibc-devel
       qt5-qtcore qt5-qtcore-devel qt5-qtgui qt5-qtgui-devel qt5-qtnetwork qt5-qtnetwork-devel
+      qt5-qtdbus qt5-qtdbus-devel
       qt5-qtdeclarative qt5-qtdeclarative-devel qt5-tools
       gstreamer1.0 gstreamer1.0-devel glib2 glib2-devel"
 
@@ -55,14 +56,14 @@ docker run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh -eu
 
     Q=$SR/usr/include/qt5
     CXXFLAGS="-std=c++11 -O2 -fPIC -Wall -Wextra -fvisibility=hidden
-        -DQT_NO_DEBUG -DQT_PLUGIN -DQT_QML_LIB -DQT_NETWORK_LIB -DQT_GUI_LIB -DQT_CORE_LIB
+        -DQT_NO_DEBUG -DQT_PLUGIN -DQT_QML_LIB -DQT_DBUS_LIB -DQT_NETWORK_LIB -DQT_GUI_LIB -DQT_CORE_LIB
         --sysroot=$SR -B$SR/usr/lib64 -I$O -Inative
-        -I$Q -I$Q/QtCore -I$Q/QtGui -I$Q/QtNetwork -I$Q/QtQml
+        -I$Q -I$Q/QtCore -I$Q/QtGui -I$Q/QtNetwork -I$Q/QtDBus -I$Q/QtQml
         -I$SR/usr/include/gstreamer-1.0 -I$SR/usr/include/glib-2.0 -I$SR/usr/lib64/glib-2.0/include"
     g++ $CXXFLAGS -shared -o qml/native/libskaldnative.so \
         native/*.cpp $O/moc_*.cpp \
         -L$SR/usr/lib64 -L$SR/lib64 -Wl,-rpath-link,$SR/usr/lib64:$SR/lib64 \
-        -lQt5Qml -lQt5Network -lQt5Gui -lQt5Core -lgstreamer-1.0 -lgobject-2.0 -lglib-2.0
+        -lQt5Qml -lQt5DBus -lQt5Network -lQt5Gui -lQt5Core -lgstreamer-1.0 -lgobject-2.0 -lglib-2.0
     strip qml/native/libskaldnative.so
 '
 ls -l qml/native/libskaldnative.so

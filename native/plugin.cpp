@@ -6,6 +6,7 @@
 
 #include "gaplessplayer.h"
 #include "nativeinfo.h"
+#include "networkinfo.h"
 #include "offlinestore.h"
 
 // Loaded through qml/native/qmldir. QML imports it as `import qml.native 1.0`:
@@ -24,6 +25,7 @@ public:
         qmlRegisterType<NativeInfo>(uri, 1, 0, "NativeInfo");
         qmlRegisterType<GaplessPlayer>(uri, 1, 0, "GaplessPlayer");
         qmlRegisterType<OfflineStore>(uri, 1, 0, "OfflineStore");
+        qmlRegisterType<NetworkInfo>(uri, 1, 0, "NetworkInfo");
     }
 
     // Debug notes in the app's sandbox-writable cache dir, readable over SSH:
