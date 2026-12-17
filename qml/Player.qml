@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import QtMultimedia 5.6
 import Amber.Mpris 1.0
+import Nemo.KeepAlive 1.2
 
 // The play queue, the audio element and the MPRIS service that gives the
 // lock screen and headset buttons control.
@@ -33,6 +34,13 @@ QtObject {
     property int _retries: 0
     property int _resumeAt: -1
     property int _lastPosition: 0
+
+    // True from the moment a track is started until the user pauses or the
+    // queue runs out. Holds a keepalive so the phone doesn't suspend, flip
+    // closed and screen off, in the gap between two tracks (or mid-reconnect).
+    property bool active: false
+
+    property KeepAlive keepAlive: KeepAlive { enabled: player.active }
 
     function playQueue(songs, start, shuffle) {
         var list = songs.slice(0)
@@ -77,13 +85,23 @@ QtObject {
 
     function jump(i) { _go(i) }
 
-    function toggle() {
+    function play() {
         if (!current)
             return
+        active = true
+        audio.play()
+    }
+
+    function pause() {
+        active = false
+        audio.pause()
+    }
+
+    function toggle() {
         if (playing)
-            audio.pause()
+            pause()
         else
-            audio.play()
+            play()
     }
 
     function next() {
@@ -105,6 +123,7 @@ QtObject {
         if (i < 0 || i >= queue.length)
             return
         index = i
+        active = true
         _scrobbled = false
         _retries = 0
         _resumeAt = -1
@@ -138,8 +157,18 @@ QtObject {
             _reconnect("stream ended early")
             return
         }
-        if (hasNext)
-            next()
+        if (hasNext) {
+            // Not from inside the Audio element's own status change: start the
+            // next track on the next turn of the event loop.
+            advanceTimer.restart()
+        } else {
+            active = false
+        }
+    }
+
+    property Timer advanceTimer: Timer {
+        interval: 0
+        onTriggered: player.next()
     }
 
     function _reconnect(why) {
@@ -201,6 +230,7 @@ QtObject {
                 return
             }
             player.errorText = errorString
+            player.active = false
         }
     }
 
@@ -215,10 +245,10 @@ QtObject {
         canGoPrevious: player.current !== null
         canSeek: false
         playbackStatus: player.playing ? Mpris.Playing : (player.current !== null ? Mpris.Paused : Mpris.Stopped)
-        onPlayRequested: player.audio.play()
-        onPauseRequested: player.audio.pause()
+        onPlayRequested: player.play()
+        onPauseRequested: player.pause()
         onPlayPauseRequested: player.toggle()
-        onStopRequested: player.audio.pause()
+        onStopRequested: player.pause()
         onNextRequested: player.next()
         onPreviousRequested: player.previous()
     }
