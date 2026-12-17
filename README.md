@@ -48,6 +48,25 @@ Skald from the app grid. After the one-time setup nothing needs root:
 Launched from the app grid it runs in Sailjail with the Audio and Internet
 permissions.
 
+### The native module (gapless playback)
+
+QtMultimedia 5.6's GStreamer backend can't play gaplessly, so
+`native/` is a small C++ QML module, `GaplessPlayer`, that drives
+GStreamer's playbin directly and hands it the next track in
+`about-to-finish`. Build it with `tools/build-native.sh` (Docker; on an
+Apple Silicon Mac it runs natively): it downloads Jolla's own RPMs for the
+phone's release as a sysroot, compiles with GCC 13 (the phone's libstdc++),
+and runs Jolla's arm64 `moc` through Jolla's `ld.so`. The result,
+`qml/native/libskaldnative.so`, ships with `tools/deploy.sh`; no root.
+
+Import it as `import qml.native 1.0`: SailfishApp puts `/usr/share/skald`
+on the QML import path, so the directory is the module `qml.native` (the
+qmldir `module` line must match), and Qt 5.6 only shows C++ types to a
+versioned import.
+
+The player logs to `~/.cache/net.mackechnie/skald/player.log` on the phone
+(the journal isn't readable without root).
+
 Qt on Sailfish is 5.6, so JavaScript is ES5: `var`, `function`, no arrow
 functions or template strings. Shared state lives in the `Session`
 singleton (`qml/Session.qml`), because pages built by Silica's page stack
