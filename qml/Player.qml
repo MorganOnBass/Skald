@@ -10,6 +10,7 @@ QtObject {
     id: player
     property QtObject api
     property QtObject settings
+    property QtObject offline
 
     property var queue: []
     property int index: -1
@@ -127,10 +128,16 @@ QtObject {
         index = i
         _retries = 0
         retryTimer.stop()
-        _currentUrl = api.streamUrl(current.id)
+        _currentUrl = _urlFor(current)
         _trackStarted()
         active = true
         engine.play(_currentUrl, 0)
+    }
+
+    // The downloaded file when there is one, otherwise the stream.
+    function _urlFor(song) {
+        var local = offline ? offline.localUrl(song.id) : ""
+        return local !== "" ? local : api.streamUrl(song.id)
     }
 
     // Bookkeeping for a track that has just become current.
@@ -150,7 +157,8 @@ QtObject {
         mpris.metaData.contributingArtist = s.artist || ""
         mpris.metaData.albumTitle = s.album || ""
         mpris.metaData.duration = (s.duration || 0) * 1000
-        mpris.metaData.artUrl = api.coverUrl(s.coverArt, 300)
+        var local = offline ? offline.coverUrl(s.albumId) : ""
+        mpris.metaData.artUrl = local !== "" ? local : api.coverUrl(s.coverArt, 300)
     }
 
     // True when the current track stopped well short of its real length.
@@ -179,8 +187,10 @@ QtObject {
 
     property GaplessPlayer engine: GaplessPlayer {
         // What playbin moves on to, without a gap, when this track runs out.
+        // (offline.revision: re-evaluate when a download completes.)
         nextSource: player.active && player.hasNext && player.retryTimer.running === false
-                    ? player.api.streamUrl(player.queue[player.index + 1].id) : ""
+                    && player.offline.revision >= 0
+                    ? player._urlFor(player.queue[player.index + 1]) : ""
 
         onTrackStarted: {
             if (url === player._currentUrl)

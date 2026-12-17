@@ -6,6 +6,7 @@
 
 #include "gaplessplayer.h"
 #include "nativeinfo.h"
+#include "offlinestore.h"
 
 // Loaded through qml/native/qmldir. QML imports it as `import qml.native 1.0`:
 // SailfishApp puts /usr/share/skald on the import path, so the module is
@@ -22,6 +23,7 @@ public:
         debugLog(QStringLiteral("registerTypes uri=\"%1\"").arg(QString::fromUtf8(uri)));
         qmlRegisterType<NativeInfo>(uri, 1, 0, "NativeInfo");
         qmlRegisterType<GaplessPlayer>(uri, 1, 0, "GaplessPlayer");
+        qmlRegisterType<OfflineStore>(uri, 1, 0, "OfflineStore");
     }
 
     // Debug notes in the app's sandbox-writable cache dir, readable over SSH:

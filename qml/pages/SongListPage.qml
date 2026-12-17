@@ -14,6 +14,10 @@ Page {
     property var meta: null
     property bool loading: true
     property string error: ""
+    // (revision and busy: re-read when downloads progress.)
+    readonly property string offlineState: kind === "album" && Session.offline.revision >= 0
+                                           && Session.offline.busy !== undefined
+                                           ? Session.offline.albumState(itemId) : ""
 
     function load() {
         loading = true
@@ -44,13 +48,28 @@ Page {
         header: PageHeader {
             title: page.title
             description: {
-                if (page.kind === "album" && page.meta)
-                    return (page.meta.artist || "") + (page.meta.year ? " · " + page.meta.year : "")
+                if (page.kind === "album" && page.meta) {
+                    var d = (page.meta.artist || "") + (page.meta.year ? " · " + page.meta.year : "")
+                    var states = { done: "Downloaded", partial: "Partly downloaded",
+                                   queued: "Download queued", downloading: "Downloading…" }
+                    return states[page.offlineState] ? d + " · " + states[page.offlineState] : d
+                }
                 return page.loading ? "" : Util.plural(page.songs.length, "song", "songs")
             }
         }
 
         PullDownMenu {
+            MenuItem {
+                visible: page.kind === "album" && page.offlineState !== ""
+                text: "Remove download"
+                onClicked: Session.offline.removeAlbum(page.itemId)
+            }
+            MenuItem {
+                visible: page.kind === "album" && page.meta !== null
+                         && (page.offlineState === "" || page.offlineState === "partial")
+                text: page.offlineState === "partial" ? "Finish download" : "Download album"
+                onClicked: Session.downloadAlbum(page.meta)
+            }
             MenuItem {
                 text: "Add all to queue"
                 enabled: page.songs.length > 0

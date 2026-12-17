@@ -18,6 +18,7 @@ Page {
     readonly property var entries: [
         { key: "nowplaying", title: "Now playing" },
         { key: "search", title: "Search" },
+        { key: "downloaded", title: "Downloaded" },
         { key: "mix", title: "Random mix" },
         { key: "artists", title: "Artists" },
         { key: "newest", title: "Recently added" },
@@ -28,6 +29,12 @@ Page {
         { key: "starredSongs", title: "Starred songs" },
         { key: "playlists", title: "Playlists" }
     ]
+
+    function size(bytes) {
+        if (bytes >= 1073741824)
+            return (bytes / 1073741824).toFixed(1) + " GB"
+        return Math.round(bytes / 1048576) + " MB"
+    }
 
     function open(key, title) {
         switch (key) {
@@ -52,6 +59,9 @@ Page {
             break
         case "artists":
             pageStack.push(Qt.resolvedUrl("ArtistsPage.qml"))
+            break
+        case "downloaded":
+            pageStack.push(Qt.resolvedUrl("AlbumListPage.qml"), { title: title, listType: "downloaded" })
             break
         case "starredAlbums":
             pageStack.push(Qt.resolvedUrl("AlbumListPage.qml"), { title: title, listType: "starred" })
@@ -90,7 +100,9 @@ Page {
             id: entry
             readonly property bool isNowPlaying: modelData.key === "nowplaying"
             contentHeight: isNowPlaying ? Theme.itemSizeMedium : Theme.itemSizeSmall
-            enabled: Session.configured && (!isNowPlaying || Session.player.current !== null)
+            // Downloaded albums play without a server or a login.
+            enabled: modelData.key === "downloaded"
+                     || (Session.configured && (!isNowPlaying || Session.player.current !== null))
             opacity: enabled ? 1.0 : Theme.opacityLow
 
             Column {
@@ -117,6 +129,15 @@ Page {
                         }
                         if (modelData.key === "mix")
                             return page.mixLoading ? "Picking 100 songs…" : page.mixError
+                        if (modelData.key === "downloaded") {
+                            var o = Session.offline
+                            if (o.busy)
+                                return "Downloading " + o.currentTitle + " · " + Math.round(o.currentProgress * 100)
+                                       + "% · " + o.pendingSongs + " left"
+                            if (o.lastError !== "")
+                                return "Failed: " + o.lastError
+                            return o.albums.length > 0 ? o.albums.length + " albums · " + page.size(o.bytesUsed) : ""
+                        }
                         return ""
                     }
                 }

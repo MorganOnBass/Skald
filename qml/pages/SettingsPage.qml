@@ -87,6 +87,32 @@ Page {
                 text: "Skald keeps a Subsonic login token, never your password."
             }
 
+            SectionHeader { text: "Downloads" }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                text: {
+                    var o = Session.offline
+                    var gb = (o.bytesUsed / 1073741824).toFixed(1)
+                    return o.albums.length + (o.albums.length === 1 ? " album, " : " albums, ") + gb + " GB on the phone"
+                           + (o.busy ? "\nDownloading: " + o.pendingSongs + " songs left" : "")
+                }
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: Session.offline.busy
+                text: "Stop downloads"
+                onClicked: Session.offline.cancel()
+            }
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: Session.offline.albums.length > 0
+                text: "Delete all downloads"
+                onClicked: remorse.execute("Deleting all downloads", function() { Session.offline.removeAll() })
+            }
             SectionHeader { text: "Playback" }
 
             TextSwitch {
@@ -98,4 +124,5 @@ Page {
         }
         VerticalScrollDecorator {}
     }
+    RemorsePopup { id: remorse }
 }

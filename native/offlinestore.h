@@ -1,0 +1,113 @@
+#ifndef SKALD_OFFLINESTORE_H
+#define SKALD_OFFLINESTORE_H
+
+#include <QFile>
+#include <QHash>
+#include <QList>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QTimer>
+#include <QVariant>
+
+
+
+// Albums downloaded for offline listening.
+//
+// Layout, under ~/.local/share/net.mackechnie/skald/offline (the data
+// directory Sailjail gives the app):
+//   <albumId>/album.json        album and song metadata as the server gave it
+//   <albumId>/<songId>.<ext>    the original audio file
+//   <albumId>/cover.jpg         cover art
+// A file is written as <name>.part and renamed when complete, so a file
+// without .part is always whole. Download URLs carry the login token; they
+// are only kept in memory, never written to disk.
+class OfflineStore : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList albums READ albums NOTIFY albumsChanged)
+    Q_PROPERTY(int revision READ revision NOTIFY albumsChanged)
+    Q_PROPERTY(qint64 bytesUsed READ bytesUsed NOTIFY albumsChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY statusChanged)
+    Q_PROPERTY(int pendingSongs READ pendingSongs NOTIFY statusChanged)
+    Q_PROPERTY(QString currentTitle READ currentTitle NOTIFY statusChanged)
+    Q_PROPERTY(qreal currentProgress READ currentProgress NOTIFY progressChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY statusChanged)
+
+public:
+    explicit OfflineStore(QObject *parent = nullptr);
+    ~OfflineStore() override;
+
+    QVariantList albums() const;
+    int revision() const { return m_revision; }
+    qint64 bytesUsed() const { return m_bytesUsed; }
+    bool busy() const { return m_reply != nullptr || !m_jobs.isEmpty(); }
+    int pendingSongs() const;
+    QString currentTitle() const { return m_currentTitle; }
+    qreal currentProgress() const { return m_progress; }
+    QString lastError() const { return m_lastError; }
+
+    // `album` and `songs` are the server's getAlbum objects; `songUrls` are
+    // the stream URLs for `songs`, in the same order.
+    Q_INVOKABLE void downloadAlbum(const QVariantMap &album, const QVariantList &songs,
+                                   const QStringList &songUrls, const QString &coverUrl);
+    Q_INVOKABLE void removeAlbum(const QString &albumId);
+    Q_INVOKABLE void removeAll();
+    Q_INVOKABLE void cancel();
+
+    // "" (not downloaded), "queued", "downloading", "partial" or "done".
+    Q_INVOKABLE QString albumState(const QString &albumId) const;
+    // file:// URL of the downloaded song, or "".
+    Q_INVOKABLE QString localUrl(const QString &songId) const;
+    Q_INVOKABLE QString coverUrl(const QString &albumId) const;
+    // The stored album object, with its songs under "song", or {}.
+    Q_INVOKABLE QVariantMap album(const QString &albumId) const;
+
+signals:
+    void albumsChanged();
+    void statusChanged();
+    void progressChanged();
+
+private:
+    struct Job {
+        QString albumId;
+        QString songId;     // empty for the cover
+        QString title;
+        QString url;
+        QString path;
+        int attempts = 0;
+    };
+
+    void load();
+    void recount();
+    void startNext();
+    void onReadyRead();
+    void onFinished();
+    void fail(const QString &message);
+    bool isQueued(const QString &albumId) const;
+    QString albumDir(const QString &albumId) const;
+    static QString songFileName(const QVariantMap &song);
+
+    QString m_root;
+    QNetworkAccessManager m_net;
+    QHash<QString, QVariantMap> m_albums;      // albumId -> album (+ "song" list)
+    QHash<QString, QString> m_songFiles;       // songId -> complete file
+    QList<Job> m_jobs;
+    Job m_active;
+    QPointer<QNetworkReply> m_reply;
+    QFile m_file;
+    qint64 m_resumeFrom = 0;
+    bool m_checkedResponse = false;
+    QString m_abortReason;      // set when we abort a reply ourselves
+    QTimer m_retryTimer;
+
+    int m_revision = 0;
+    qint64 m_bytesUsed = 0;
+    QString m_currentTitle;
+    qreal m_progress = 0;
+    QString m_lastError;
+};
+
+#endif

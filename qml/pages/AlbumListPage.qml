@@ -24,6 +24,11 @@ Page {
             else
                 albums = list || []
         }
+        if (listType === "downloaded") {
+            // From the phone, no server needed.
+            loading = false
+            return
+        }
         if (artistId !== "") {
             Session.api.call("getArtist", { id: artistId }, function(e, r) { done(e, r && r.artist.album) })
         } else if (listType === "starred") {
@@ -38,7 +43,7 @@ Page {
 
     SilicaListView {
         anchors.fill: parent
-        model: page.albums
+        model: page.listType === "downloaded" ? Session.offline.albums : page.albums
         header: PageHeader { title: page.title }
 
         PullDownMenu {
@@ -54,9 +59,13 @@ Page {
         }
 
         ViewPlaceholder {
-            enabled: !page.loading && (page.error !== "" || page.albums.length === 0)
-            text: page.error !== "" ? page.error : "No albums"
-            hintText: page.error !== "" ? "Try Refresh from Options" : ""
+            enabled: !page.loading && (page.error !== "" || (page.listType === "downloaded"
+                                                              ? Session.offline.albums.length === 0
+                                                              : page.albums.length === 0))
+            text: page.error !== "" ? page.error
+                                    : page.listType === "downloaded" ? "Nothing downloaded" : "No albums"
+            hintText: page.error !== "" ? "Try Refresh from Options"
+                                        : page.listType === "downloaded" ? "Choose Download in an album's Options" : ""
         }
         VerticalScrollDecorator {}
     }

@@ -74,7 +74,7 @@ Page {
                     sourceSize.height: height
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    source: page.song ? Session.api.coverUrl(page.song.coverArt, 600) : ""
+                    source: page.song ? Session.cover(page.song.albumId, page.song.coverArt, 600) : ""
                 }
                 BusyIndicator {
                     anchors.centerIn: parent

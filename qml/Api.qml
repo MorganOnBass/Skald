@@ -4,6 +4,7 @@ import QtQuick 2.6
 QtObject {
     id: api
     property QtObject settings
+    property QtObject offline
 
     readonly property string clientName: "skald"
     readonly property string apiVersion: "1.16.1"
@@ -108,6 +109,12 @@ QtObject {
     // Songs for a list page. cb(err, songs, meta)
     function songsFor(kind, id, cb) {
         if (kind === "album") {
+            // A fully downloaded album works without the server.
+            if (offline && offline.albumState(id) === "done") {
+                var stored = offline.album(id)
+                cb(null, stored.song || [], stored)
+                return
+            }
             call("getAlbum", { id: id }, function(e, r) {
                 cb(e, r ? (r.album.song || []) : null, r ? r.album : null)
             })

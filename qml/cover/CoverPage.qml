@@ -12,7 +12,7 @@ CoverBackground {
         asynchronous: true
         sourceSize.width: width
         sourceSize.height: height
-        source: song ? Session.api.coverUrl(song.coverArt, 300) : ""
+        source: song ? Session.cover(song.albumId, song.coverArt, 300) : ""
     }
 
     Column {

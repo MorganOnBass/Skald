@@ -6,6 +6,10 @@ ListItem {
     id: item
     property var album
     property bool showArtist: true
+    // "" / "queued" / "downloading" / "partial" / "done"; re-read whenever the
+    // store changes (revision).
+    readonly property string offlineState: Session.offline.revision >= 0 && Session.offline.busy !== undefined
+                                           ? Session.offline.albumState(album.id) : ""
 
     contentHeight: Theme.itemSizeLarge
 
@@ -14,6 +18,16 @@ ListItem {
             if (!err && songs && songs.length)
                 fn(songs)
         })
+    }
+
+    function offlineMark() {
+        switch (offlineState) {
+        case "done": return "⬇ "
+        case "partial": return "⬇? "
+        case "queued":
+        case "downloading": return "… "
+        default: return ""
+        }
     }
 
     Rectangle {
@@ -29,7 +43,7 @@ ListItem {
             sourceSize.height: height
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            source: Session.api.coverUrl(album.coverArt, 150)
+            source: Session.cover(album.id, album.coverArt, 150)
         }
     }
     Column {
@@ -49,8 +63,9 @@ ListItem {
         Label {
             width: parent.width
             truncationMode: TruncationMode.Fade
-            text: [item.showArtist ? album.artist : "", album.year ? "" + album.year : ""]
-                  .filter(function(s) { return s }).join(" · ")
+            text: item.offlineMark()
+                  + [item.showArtist ? album.artist : "", album.year ? "" + album.year : ""]
+                    .filter(function(s) { return s }).join(" · ")
             font.pixelSize: Theme.fontSizeExtraSmall
             color: item.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
         }
@@ -76,6 +91,16 @@ ListItem {
             MenuItem {
                 text: "Add to queue"
                 onClicked: item.withSongs(function(songs) { Session.player.enqueue(songs) })
+            }
+            MenuItem {
+                visible: item.offlineState === "" || item.offlineState === "partial"
+                text: item.offlineState === "partial" ? "Finish download" : "Download"
+                onClicked: Session.downloadAlbum(item.album)
+            }
+            MenuItem {
+                visible: item.offlineState !== ""
+                text: "Remove download"
+                onClicked: Session.offline.removeAlbum(item.album.id)
             }
         }
     }
