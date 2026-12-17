@@ -1,10 +1,11 @@
 import QtQuick 2.6
-import QtMultimedia 5.6
 import Amber.Mpris 1.0
 import Nemo.KeepAlive 1.2
+import Nemo.Policy 1.0
+import qml.native 1.0
 
-// The play queue, the audio element and the MPRIS service that gives the
-// lock screen and headset buttons control.
+// The play queue, the native gapless player, and the MPRIS service that gives
+// the lock screen and headset buttons control.
 QtObject {
     id: player
     property QtObject api
@@ -14,33 +15,27 @@ QtObject {
     property int index: -1
     readonly property var current: index >= 0 && index < queue.length ? queue[index] : null
     readonly property bool hasNext: index + 1 < queue.length
-    readonly property bool playing: audio.playbackState === Audio.PlayingState
-    readonly property bool buffering: current !== null
-                                      && (audio.status === Audio.Loading || audio.status === Audio.Buffering
-                                          || audio.status === Audio.Stalled)
-    // While resuming, show where we're resuming to rather than 0.
-    readonly property int position: _resumeAt >= 0 ? _resumeAt : audio.position
-    // The server's length, not GStreamer's: streaming, it guessed a 588 s
-    // track was ~150 s long.
+    readonly property bool playing: engine.playing
+    readonly property bool buffering: current !== null && engine.loading
+    readonly property int position: engine.position
+    // The server's length; GStreamer's own guess for streams can be far off.
     readonly property int duration: current && current.duration ? current.duration * 1000
-                                                               : Math.max(0, audio.duration)
+                                                               : Math.max(0, engine.duration)
     property string errorText: ""
-    property bool _scrobbled: false
-
-    // Stream recovery: if a track "ends" or errors well before its real
-    // length, the connection dropped. Reconnect and seek back (Navidrome
-    // serves byte ranges), a few times, before giving up on the track.
-    readonly property int _maxRetries: 5
-    property int _retries: 0
-    property int _resumeAt: -1
-    property int _lastPosition: 0
 
     // True from the moment a track is started until the user pauses or the
-    // queue runs out. Holds a keepalive so the phone doesn't suspend, flip
-    // closed and screen off, in the gap between two tracks (or mid-reconnect).
+    // queue runs out: holds a keepalive (so the phone doesn't suspend with the
+    // flip closed) and the audio playback resource.
     property bool active: false
 
-    property KeepAlive keepAlive: KeepAlive { enabled: player.active }
+    property bool _scrobbled: false
+    property string _currentUrl: ""
+    // Furthest point reached in the current track, to tell a track that
+    // finished from a stream that dropped.
+    property int _maxPosition: 0
+    readonly property int _maxRetries: 5
+    property int _retries: 0
+    property bool _pausedByPolicy: false
 
     function playQueue(songs, start, shuffle) {
         var list = songs.slice(0)
@@ -88,13 +83,18 @@ QtObject {
     function play() {
         if (!current)
             return
-        active = true
-        audio.play()
+        if (engine.source === _currentUrl && _currentUrl !== "" && !_ended) {
+            active = true
+            engine.resume()
+        } else {
+            _go(index)
+        }
     }
 
     function pause() {
         active = false
-        audio.pause()
+        _pausedByPolicy = false
+        engine.pause()
     }
 
     function toggle() {
@@ -113,25 +113,32 @@ QtObject {
     function previous() {
         if (!current)
             return
-        if (audio.position > 3000 || index <= 0)
-            audio.seek(0)
+        if (engine.position > 3000 || index <= 0)
+            engine.seek(0)
         else
             _go(index - 1)
     }
+
+    property bool _ended: false
 
     function _go(i) {
         if (i < 0 || i >= queue.length)
             return
         index = i
-        active = true
-        _scrobbled = false
         _retries = 0
-        _resumeAt = -1
-        _lastPosition = 0
         retryTimer.stop()
+        _currentUrl = api.streamUrl(current.id)
+        _trackStarted()
+        active = true
+        engine.play(_currentUrl, 0)
+    }
+
+    // Bookkeeping for a track that has just become current.
+    function _trackStarted() {
+        _scrobbled = false
+        _ended = false
+        _maxPosition = 0
         errorText = ""
-        audio.source = api.streamUrl(current.id)
-        audio.play()
         _updateMeta()
         if (settings.scrobble)
             api.call("scrobble", { id: current.id, submission: false }, null)
@@ -146,45 +153,16 @@ QtObject {
         mpris.metaData.artUrl = api.coverUrl(s.coverArt, 300)
     }
 
-    // True when the stream stopped well short of the track's real length.
+    // True when the current track stopped well short of its real length.
     function _cutShort() {
         return current !== null && current.duration > 0
-                && current.duration * 1000 - _lastPosition > 10000
-    }
-
-    function _streamEnded() {
-        if (_cutShort() && _retries < _maxRetries) {
-            _reconnect("stream ended early")
-            return
-        }
-        if (hasNext) {
-            // Not from inside the Audio element's own status change: start the
-            // next track on the next turn of the event loop.
-            advanceTimer.restart()
-        } else {
-            active = false
-        }
-    }
-
-    property Timer advanceTimer: Timer {
-        interval: 0
-        onTriggered: player.next()
+                && current.duration * 1000 - _maxPosition > 10000
     }
 
     function _reconnect(why) {
         _retries++
-        _resumeAt = _lastPosition
-        console.warn("skald: " + why + " at " + _lastPosition + " ms, reconnecting (" + _retries + ")")
+        console.warn("skald: " + why + " at " + _maxPosition + " ms, reconnecting (" + _retries + ")")
         retryTimer.restart()
-    }
-
-    function _tryResume() {
-        if (_resumeAt >= 0 && audio.seekable
-                && (audio.status === Audio.Buffered || audio.status === Audio.Buffering
-                    || audio.status === Audio.Loaded)) {
-            audio.seek(_resumeAt)
-            _resumeAt = -1
-        }
     }
 
     property Timer retryTimer: Timer {
@@ -194,25 +172,57 @@ QtObject {
             if (!player.current)
                 return
             player.errorText = ""
-            player.audio.source = ""
-            player.audio.source = player.api.streamUrl(player.current.id)
-            player.audio.play()
+            player.active = true
+            player.engine.play(player._currentUrl, player._maxPosition)
         }
     }
 
-    property Audio audio: Audio {
-        autoLoad: true
-        onStatusChanged: {
-            if (status === Audio.EndOfMedia)
-                player._streamEnded()
-            else
-                player._tryResume()
-        }
-        onSeekableChanged: player._tryResume()
-        onPositionChanged: {
-            if (player._resumeAt >= 0 || position <= 0)
+    property GaplessPlayer engine: GaplessPlayer {
+        // What playbin moves on to, without a gap, when this track runs out.
+        nextSource: player.active && player.hasNext && player.retryTimer.running === false
+                    ? player.api.streamUrl(player.queue[player.index + 1].id) : ""
+
+        onTrackStarted: {
+            if (url === player._currentUrl)
                 return
-            player._lastPosition = position
+            // playbin has moved on to nextSource by itself.
+            if (player._cutShort() && player._retries < player._maxRetries) {
+                // It moved on because the stream dropped, not because the
+                // track finished: go back to where it stopped.
+                player._reconnect("stream ended early")
+                return
+            }
+            player.index = player.index + 1
+            player._currentUrl = url
+            player._retries = 0
+            player._trackStarted()
+        }
+
+        onEndOfStream: {
+            if (player._cutShort() && player._retries < player._maxRetries) {
+                player._reconnect("stream ended early")
+            } else if (player.hasNext) {
+                // nextSource wasn't ready in time (queue changed late, say).
+                player.next()
+            } else {
+                player._ended = true
+                player.active = false
+            }
+        }
+
+        onErrorOccurred: {
+            console.warn("skald: playback error", message)
+            if (player._retries < player._maxRetries) {
+                player._reconnect("playback error")
+                return
+            }
+            player.errorText = message
+            player.active = false
+        }
+
+        onPositionChanged: {
+            if (position > player._maxPosition)
+                player._maxPosition = position
             if (player._scrobbled || !player.current || player.duration <= 0)
                 return
             // Last.fm's rule: half the track or four minutes, whichever is first.
@@ -222,15 +232,30 @@ QtObject {
                     player.api.call("scrobble", { id: player.current.id, submission: true }, null)
             }
         }
-        onError: {
-            console.warn("skald: playback error", error, errorString)
-            if ((error === Audio.NetworkError || error === Audio.ResourceError)
-                    && player._retries < player._maxRetries) {
-                player._reconnect("playback error")
-                return
+    }
+
+    property KeepAlive keepAlive: KeepAlive { enabled: player.active }
+
+    // The audio policy's go-ahead to play. Calls and alarms take it away.
+    property Permissions audioPermission: Permissions {
+        enabled: player.active || player._pausedByPolicy
+        autoRelease: true
+        applicationClass: "player"
+        Resource {
+            type: Resource.AudioPlayback
+            optional: false
+        }
+        onLost: {
+            if (player.playing) {
+                player._pausedByPolicy = true
+                player.engine.pause()
             }
-            player.errorText = errorString
-            player.active = false
+        }
+        onGranted: {
+            if (player._pausedByPolicy) {
+                player._pausedByPolicy = false
+                player.engine.resume()
+            }
         }
     }
 
