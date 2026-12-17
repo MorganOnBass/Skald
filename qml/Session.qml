@@ -67,7 +67,13 @@ QtObject {
     function resumeDownloads() {
         if (!configured || network.route === "" || !offline.available)
             return
-        var ids = offline.resumable
+        // Copy first. A C++ list property read from QML is a live view that
+        // is re-read on every access, and each album queued below drops out
+        // of `resumable`, so walking it directly skips every other album.
+        var live = offline.resumable
+        var ids = []
+        for (var n = 0; n < live.length; n++)
+            ids.push(live[n])
         for (var i = 0; i < ids.length; i++) {
             var stored = offline.album(ids[i])
             var songs = stored.song || []
