@@ -9,7 +9,7 @@ Page {
     property bool busy: false
     property string status: ""
 
-    property bool usePassword: Session.configured && Session.settings.apiKey === ""
+    property bool usePassword: Session.configured && Session.login.apiKey === ""
 
     function finish(err, server) {
         busy = false
@@ -45,8 +45,8 @@ Page {
             PageHeader {
                 title: "Settings"
                 description: !Session.configured ? "Not connected"
-                             : "Connected" + (Session.settings.user ? " as " + Session.settings.user : "")
-                               + (Session.settings.apiKey !== "" ? " (API key)" : " (password)")
+                             : "Connected" + (Session.login.user ? " as " + Session.login.user : "")
+                               + (Session.login.apiKey !== "" ? " (API key)" : " (password)")
             }
 
             SectionHeader { text: "Server" }
@@ -56,7 +56,7 @@ Page {
                 width: parent.width
                 label: "Server address"
                 placeholderText: "https://music.example.net"
-                text: Session.settings.server
+                text: Session.login.server
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 EnterKey.onClicked: (page.usePassword ? userField : keyField).focus = true
@@ -116,7 +116,7 @@ Page {
                 visible: page.usePassword
                 width: parent.width
                 label: "Username"
-                text: Session.settings.apiKey === "" ? Session.settings.user : ""
+                text: Session.login.apiKey === "" ? Session.login.user : ""
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 EnterKey.onClicked: passwordField.focus = true

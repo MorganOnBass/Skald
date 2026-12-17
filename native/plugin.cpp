@@ -4,6 +4,7 @@
 
 #include "covercache.h"
 #include "gaplessplayer.h"
+#include "loginstore.h"
 #include "networkinfo.h"
 #include "offlinestore.h"
 
@@ -23,6 +24,7 @@ public:
         qmlRegisterType<OfflineStore>(uri, 1, 0, "OfflineStore");
         qmlRegisterType<NetworkInfo>(uri, 1, 0, "NetworkInfo");
         qmlRegisterType<CoverCache>(uri, 1, 0, "CoverCache");
+        qmlRegisterType<LoginStore>(uri, 1, 0, "LoginStore");
     }
 };
 

@@ -14,16 +14,8 @@ QtObject {
 
     property ConfigurationGroup settings: ConfigurationGroup {
         path: "/apps/skald"
-        property string server: ""
-        // Preferred: an OpenSubsonic API key (revocable, not derived from
-        // the password).
-        property string apiKey: ""
-        // Display name; from tokenInfo when signed in with a key.
-        property string user: ""
-        // Fallback for servers without API keys: Subsonic token auth. The
-        // password itself is never stored, only md5(password + salt) and salt.
-        property string salt: ""
-        property string token: ""
+        // The login lives in LoginStore (see below), not here: every
+        // sandboxed app can read and write dconf.
         property bool scrobble: true
         // Where downloads go: "" for the phone, or a memory card's mount point.
         property string downloadLocation: ""
@@ -33,12 +25,37 @@ QtObject {
         property string downloadQuality: "raw"
     }
 
-    readonly property bool configured: settings.server !== ""
-                                       && (settings.apiKey !== ""
-                                           || (settings.user !== "" && settings.token !== "" && settings.salt !== ""))
+    // Server, API key, username; or for servers without API keys the
+    // Subsonic token (md5 of password + salt) and salt, never the password.
+    property LoginStore login: LoginStore {}
+
+    // Versions up to 0.1.0 kept the login in dconf. Move it into LoginStore
+    // once, then wipe it from dconf.
+    property ConfigurationGroup legacyLogin: ConfigurationGroup {
+        path: "/apps/skald"
+        property string server: ""
+        property string apiKey: ""
+        property string user: ""
+        property string token: ""
+        property string salt: ""
+    }
+    Component.onCompleted: {
+        var old = legacyLogin
+        if (old.server === "" && old.apiKey === "" && old.token === "")
+            return
+        if (login.server === "")
+            login.update({ server: old.server, apiKey: old.apiKey, user: old.user,
+                           token: old.token, salt: old.salt })
+        old.server = ""; old.apiKey = ""; old.user = ""; old.token = ""; old.salt = ""
+        console.log("skald: moved the login out of dconf")
+    }
+
+    readonly property bool configured: login.server !== ""
+                                       && (login.apiKey !== ""
+                                           || (login.user !== "" && login.token !== "" && login.salt !== ""))
 
     property OfflineStore offline: OfflineStore { location: session.settings.downloadLocation }
-    property Api api: Api { settings: session.settings; offline: session.offline }
+    property Api api: Api { login: session.login; offline: session.offline }
     // Mobile quality only when the phone is really routing over cellular;
     // Wi-Fi, ethernet, unknown or offline all count as "not mobile".
     property NetworkInfo network: NetworkInfo {}

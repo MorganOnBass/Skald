@@ -13,16 +13,18 @@ a pause would cover a quick pause and resume.
 
 ## Not checked yet
 
-- The lock screen shows the track, cover and controls (MPRIS), and they
-  work, including with the flip closed.
+- With the flip closed: whether the outer screen shows what's playing
+  (MPRIS metadata), and whether a wired headset's button pauses, resumes
+  and skips. (The outer screen isn't touch-sensitive and only the volume
+  keys are outside, so there are no on-screen controls to test.)
 - The keypad letter jump on the Artists page (2–9, press again for the next
   letter on the key).
-- Headset buttons (play/pause, next) on a wired headset.
 
 ## Next
 
-- **Keep the login in Sailfish Secrets** instead of dconf, so apps running
-  outside the sandbox under the same user can't read the API key.
+- **Sailfish Secrets** for the login, if Commodore ever ships it: the login
+  file is private to Skald's sandbox, but apps running outside the sandbox
+  as the same user could still read it.
 - **Report plays made offline** when the connection comes back (today a
   scrobble that fails is dropped).
 - **Check free space before downloading** an album, and say so clearly

@@ -4,7 +4,8 @@ import QtQuick 2.6
 // Subsonic / OpenSubsonic REST client. Qt 5.6 means ES5: var, no arrows.
 QtObject {
     id: api
-    property QtObject settings
+    // LoginStore: server, apiKey, user, token, salt.
+    property QtObject login
     property QtObject offline
 
     readonly property string clientName: "skald"
@@ -23,8 +24,8 @@ QtObject {
     }
 
     function _query(params) {
-        var parts = [settings.apiKey !== "" ? _keyAuth(settings.apiKey)
-                                            : _auth(settings.user, settings.token, settings.salt)]
+        var parts = [login.apiKey !== "" ? _keyAuth(login.apiKey)
+                                         : _auth(login.user, login.token, login.salt)]
         for (var k in params) {
             var v = params[k]
             if (v === undefined || v === null || v === "")
@@ -47,7 +48,7 @@ QtObject {
     }
 
     function url(endpoint, params) {
-        return normalizeServer(settings.server) + "/rest/" + endpoint + ".view?" + _query(params || {})
+        return normalizeServer(login.server) + "/rest/" + endpoint + ".view?" + _query(params || {})
     }
 
     // quality: "raw" (the original file, untouched, for the DAC) or
@@ -122,11 +123,9 @@ QtObject {
             }
             var serverName = (r.type ? r.type + " " : "") + (r.serverVersion || r.version || "")
             _get(base + "/rest/tokenInfo.view?" + _keyAuth(key), function(e2, info) {
-                settings.server = base
-                settings.apiKey = key
-                settings.user = !e2 && info.tokenInfo ? info.tokenInfo.username : ""
-                settings.salt = ""
-                settings.token = ""
+                login.update({ server: base, apiKey: key,
+                               user: !e2 && info.tokenInfo ? info.tokenInfo.username : "",
+                               salt: "", token: "" })
                 cb(null, serverName)
             })
         })
@@ -144,11 +143,7 @@ QtObject {
                 cb(err, null)
                 return
             }
-            settings.server = base
-            settings.user = user
-            settings.salt = salt
-            settings.token = token
-            settings.apiKey = ""
+            login.update({ server: base, user: user, salt: salt, token: token, apiKey: "" })
             cb(null, (r.type ? r.type + " " : "") + (r.serverVersion || r.version || ""))
         })
     }

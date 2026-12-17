@@ -80,9 +80,14 @@ No API keys on your server? Choose **Sign in with a password instead**.
   You can revoke the key in Navidrome at any time. With the password
   fallback it stores the Subsonic token (an MD5 of the password and a random
   salt), not the password itself, but that token can be used to guess the
-  password offline, so prefer API keys. Either way it's kept in the phone's
-  settings store (dconf, under `/apps/skald`), which other apps that run
-  *outside* the Sailfish sandbox under your user can read.
+  password offline, so prefer API keys. Either way it's kept in Skald's own data
+  folder (`~/.local/share/net.mackechnie/skald/login.json`), which the
+  Sailfish sandbox shows to Skald alone: other apps can't read it or change
+  it. Apps that run *outside* the sandbox under your user could still read
+  it; Sailfish Secrets would close that gap, but the Callback doesn't ship
+  it. (Skald 0.1.0 kept the login in the phone's shared settings store,
+  dconf, which every app can read and write. Newer versions move it out on
+  first start.)
 - **Use HTTPS.** Skald warns you about plain `http://` addresses: they send
   your login and your music unencrypted.
 - **Your server's logs.** Subsonic clients, Skald included, send the login

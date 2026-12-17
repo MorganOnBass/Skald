@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- **Security:** the login (server address, API key, username) moves out of
+  the phone's shared settings store (dconf), which every app on the phone
+  can read and change, into a file that only Skald's sandbox can see.
+  Existing logins move automatically on first start. If you used 0.1.0
+  with an API key, consider creating a new key in Navidrome and revoking
+  the old one.
+
 ## 0.1.0 (2026-12-16)
 
 First public version.

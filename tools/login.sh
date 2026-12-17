@@ -3,8 +3,9 @@
 # Sign Skald in from a computer, so nobody has to type a 26-character key on
 # a phone keypad. Uses an OpenSubsonic API key (Navidrome 0.65+: Settings >
 # Players & API keys > Create). The key is checked against the server, then
-# written to the phone's settings (dconf /apps/skald) over SSH; any older
-# password-derived token there is wiped.
+# written over SSH to Skald's private login file on the phone
+# (~/.local/share/net.mackechnie/skald/login.json, mode 0600). Any login left
+# in dconf by older versions is wiped.
 set -eu
 HOST=${SKALD_HOST:-callback}
 
@@ -31,15 +32,19 @@ esac
 user=$(curl -fsS --max-time 15 "$server/rest/tokenInfo.view?$q" \
     | python3 -I -c 'import sys, json; print(json.load(sys.stdin)["subsonic-response"].get("tokenInfo", {}).get("username", ""))' \
     2>/dev/null || true)
-case "$user" in *"'"*) user="" ;; esac
 
+# JSON built here, sent base64 so no shell quoting can mangle it.
+blob=$(python3 -I -c 'import base64, json, sys; print(base64.b64encode(json.dumps({"server": sys.argv[1], "apiKey": sys.argv[2], "user": sys.argv[3], "token": "", "salt": ""}).encode()).decode())' "$server" "$key" "$user")
 ssh "$HOST" "
+    set -e
+    umask 077
+    d=\$HOME/.local/share/net.mackechnie/skald
+    mkdir -p \$d
+    echo $blob | base64 -d > \$d/login.json.tmp
+    mv \$d/login.json.tmp \$d/login.json
     export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/dbus/user_bus_socket
-    dconf write /apps/skald/server \"'$server'\"
-    dconf write /apps/skald/apiKey \"'$key'\"
-    dconf write /apps/skald/user \"'$user'\"
-    dconf reset /apps/skald/token
-    dconf reset /apps/skald/salt
+    for k in server apiKey user token salt; do dconf reset /apps/skald/\$k; done
 "
 key=
+blob=
 echo "Skald on $HOST is signed in to $server${user:+ as $user} with an API key."

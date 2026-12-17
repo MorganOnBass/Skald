@@ -86,7 +86,7 @@ Page {
         header: PageHeader {
             title: "Skald"
             description: Session.configured
-                         ? Session.settings.user + " @ " + Session.settings.server.replace(/^https?:\/\//, "")
+                         ? Session.login.user + " @ " + Session.login.server.replace(/^https?:\/\//, "")
                          : "Not connected"
         }
 
