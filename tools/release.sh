@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 VERSION=${CI_COMMIT_TAG#v}
 RPM=dist/skald-$VERSION-1.aarch64.rpm
 [ -f "$RPM" ] || { echo "$RPM wasn't built" >&2; exit 1; }
+mkdir -p build   # a fresh checkout: only dist/ comes over from the build job
 
 # The release notes are the CHANGELOG section for this version.
 NOTES=$(awk -v v="$VERSION" '
