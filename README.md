@@ -10,8 +10,12 @@ search, a random 100-song mix, a play queue, lock-screen and headset
 controls (MPRIS), and play reporting (scrobbling) to the server. Songs
 stream untouched (`format=raw`), so FLAC stays FLAC.
 
-Skald stores a Subsonic token (md5 of password + salt) and the salt in
-dconf under `/apps/skald`, never the password.
+Skald signs in with an OpenSubsonic API key (Navidrome 0.65+: in the web
+page, Settings → Players & API keys → Create). The key is revocable and
+isn't derived from your password. For servers without API keys there's a
+password fallback, which stores the Subsonic token (md5 of password + salt)
+and the salt, never the password. Either way it lives in dconf under
+`/apps/skald`.
 
 ## Developing against a phone
 
@@ -43,7 +47,7 @@ Apps started from SSH get their window closed by the compositor, so start
 Skald from the app grid. After the one-time setup nothing needs root:
 
     tools/deploy.sh     # copy qml/, the .desktop file and the icon to /usr/share/skald
-    tools/login.sh      # sign in from the Mac (password never leaves the Mac)
+    tools/login.sh      # sign in from a computer with an API key (no keypad typing)
 
 Launched from the app grid it runs in Sailjail with the Audio and Internet
 permissions.

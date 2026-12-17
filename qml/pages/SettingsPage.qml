@@ -8,18 +8,29 @@ Page {
     property bool busy: false
     property string status: ""
 
-    function connect() {
+    property bool usePassword: Session.configured && Session.settings.apiKey === ""
+
+    function finish(err, server) {
+        busy = false
+        if (err) {
+            status = "Couldn't connect: " + err
+            return
+        }
+        keyField.text = ""
+        passwordField.text = ""
+        status = "Connected to " + server
+    }
+
+    function connectWithKey() {
         busy = true
         status = ""
-        Session.api.login(serverField.text, userField.text.trim(), passwordField.text, function(err, server) {
-            busy = false
-            if (err) {
-                status = "Couldn't connect: " + err
-                return
-            }
-            passwordField.text = ""
-            status = "Connected to " + server
-        })
+        Session.api.loginWithKey(serverField.text, keyField.text, finish)
+    }
+
+    function connectWithPassword() {
+        busy = true
+        status = ""
+        Session.api.login(serverField.text, userField.text.trim(), passwordField.text, finish)
     }
 
     SilicaFlickable {
@@ -32,7 +43,9 @@ Page {
 
             PageHeader {
                 title: "Settings"
-                description: Session.configured ? "Connected as " + Session.settings.user : "Not connected"
+                description: !Session.configured ? "Not connected"
+                             : "Connected" + (Session.settings.user ? " as " + Session.settings.user : "")
+                               + (Session.settings.apiKey !== "" ? " (API key)" : " (password)")
             }
 
             SectionHeader { text: "Server" }
@@ -45,29 +58,71 @@ Page {
                 text: Session.settings.server
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
-                EnterKey.onClicked: userField.focus = true
+                EnterKey.onClicked: (page.usePassword ? userField : keyField).focus = true
+            }
+
+            // API key: the recommended way in.
+            PasswordField {
+                id: keyField
+                visible: !page.usePassword
+                width: parent.width
+                label: "API key"
+                placeholderText: "API key (nds_…)"
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: if (serverField.text && text) page.connectWithKey()
+            }
+            Button {
+                visible: !page.usePassword
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: page.busy ? "Connecting…" : "Connect"
+                enabled: !page.busy && serverField.text !== "" && keyField.text.trim() !== ""
+                onClicked: page.connectWithKey()
+            }
+            Label {
+                visible: !page.usePassword
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                topPadding: Theme.paddingMedium
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: "In Navidrome's web page: Settings → Players & API keys → Create, then copy the key here. "
+                      + "Skald never sees your password, and you can revoke the key at any time."
+            }
+
+            // Password: only for servers that don't do API keys.
+            TextSwitch {
+                text: "Sign in with a password instead"
+                description: "For servers without API keys (Navidrome before 0.65, and others). Skald stores a "
+                             + "Subsonic token made from the password, not the password itself."
+                checked: page.usePassword
+                onCheckedChanged: page.usePassword = checked
             }
             TextField {
                 id: userField
+                visible: page.usePassword
                 width: parent.width
                 label: "Username"
-                text: Session.settings.user
+                text: Session.settings.apiKey === "" ? Session.settings.user : ""
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 EnterKey.iconSource: "image://theme/icon-m-enter-next"
                 EnterKey.onClicked: passwordField.focus = true
             }
             PasswordField {
                 id: passwordField
+                visible: page.usePassword
                 width: parent.width
                 label: "Password"
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
-                EnterKey.onClicked: if (serverField.text && userField.text && text) page.connect()
+                EnterKey.onClicked: if (serverField.text && userField.text && text) page.connectWithPassword()
             }
             Button {
+                visible: page.usePassword
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: page.busy ? "Connecting…" : "Connect"
                 enabled: !page.busy && serverField.text !== "" && userField.text !== "" && passwordField.text !== ""
-                onClicked: page.connect()
+                onClicked: page.connectWithPassword()
             }
             Label {
                 x: Theme.horizontalPageMargin
@@ -77,15 +132,6 @@ Page {
                 wrapMode: Text.Wrap
                 text: page.status
                 color: Theme.highlightColor
-            }
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                topPadding: Theme.paddingMedium
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: "Skald keeps a Subsonic login token, never your password."
             }
 
             SectionHeader { text: "Downloads" }

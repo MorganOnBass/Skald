@@ -9,13 +9,21 @@ QtObject {
     readonly property string clientName: "skald"
     readonly property string apiVersion: "1.16.1"
 
+    // OpenSubsonic API key (preferred): sent alone, never with u/t/s/p, or
+    // the server answers error 43.
+    function _keyAuth(apiKey) {
+        return "apiKey=" + encodeURIComponent(apiKey) + "&v=" + apiVersion + "&c=" + clientName + "&f=json"
+    }
+
+    // Classic Subsonic token auth, for servers without API keys.
     function _auth(user, token, salt) {
         return "u=" + encodeURIComponent(user) + "&t=" + token + "&s=" + salt
                 + "&v=" + apiVersion + "&c=" + clientName + "&f=json"
     }
 
     function _query(params) {
-        var parts = [_auth(settings.user, settings.token, settings.salt)]
+        var parts = [settings.apiKey !== "" ? _keyAuth(settings.apiKey)
+                                            : _auth(settings.user, settings.token, settings.salt)]
         for (var k in params) {
             var v = params[k]
             if (v === undefined || v === null || v === "")
@@ -100,8 +108,32 @@ QtObject {
         return s
     }
 
-    // Checks the credentials with ping, and only then stores server, user,
-    // salt and token. The password goes no further than this function.
+    // Signs in with an API key: checks it with ping, finds whose it is with
+    // tokenInfo, then stores server, key and username, and wipes any old
+    // password-derived token.
+    function loginWithKey(server, apiKey, cb) {
+        var base = normalizeServer(server)
+        var key = apiKey.trim()
+        _get(base + "/rest/ping.view?" + _keyAuth(key), function(err, r) {
+            if (err) {
+                cb(err, null)
+                return
+            }
+            var serverName = (r.type ? r.type + " " : "") + (r.serverVersion || r.version || "")
+            _get(base + "/rest/tokenInfo.view?" + _keyAuth(key), function(e2, info) {
+                settings.server = base
+                settings.apiKey = key
+                settings.user = !e2 && info.tokenInfo ? info.tokenInfo.username : ""
+                settings.salt = ""
+                settings.token = ""
+                cb(null, serverName)
+            })
+        })
+    }
+
+    // Password login, for servers without API keys: checks the credentials
+    // with ping, then stores server, user, salt and token. The password
+    // goes no further than this function.
     function login(server, user, password, cb) {
         var base = normalizeServer(server)
         var salt = makeSalt()
@@ -115,6 +147,7 @@ QtObject {
             settings.user = user
             settings.salt = salt
             settings.token = token
+            settings.apiKey = ""
             cb(null, (r.type ? r.type + " " : "") + (r.serverVersion || r.version || ""))
         })
     }

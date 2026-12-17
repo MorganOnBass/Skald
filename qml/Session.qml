@@ -13,10 +13,14 @@ QtObject {
 
     property ConfigurationGroup settings: ConfigurationGroup {
         path: "/apps/skald"
-        // Subsonic token auth: the password itself is never stored, only
-        // md5(password + salt) and the salt.
         property string server: ""
+        // Preferred: an OpenSubsonic API key (revocable, not derived from
+        // the password).
+        property string apiKey: ""
+        // Display name; from tokenInfo when signed in with a key.
         property string user: ""
+        // Fallback for servers without API keys: Subsonic token auth. The
+        // password itself is never stored, only md5(password + salt) and salt.
         property string salt: ""
         property string token: ""
         property bool scrobble: true
@@ -28,8 +32,9 @@ QtObject {
         property string downloadQuality: "raw"
     }
 
-    readonly property bool configured: settings.server !== "" && settings.user !== ""
-                                       && settings.token !== "" && settings.salt !== ""
+    readonly property bool configured: settings.server !== ""
+                                       && (settings.apiKey !== ""
+                                           || (settings.user !== "" && settings.token !== "" && settings.salt !== ""))
 
     property OfflineStore offline: OfflineStore { location: session.settings.downloadLocation }
     property Api api: Api { settings: session.settings; offline: session.offline }

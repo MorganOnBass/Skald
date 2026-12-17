@@ -1,41 +1,44 @@
 #!/bin/sh
-# Sign Skald in from the Mac, so nobody has to type a URL and password on a
-# phone keypad. The password stays on this machine: the phone only gets the
-# Subsonic token md5(password + salt) and the salt, written to dconf.
+# Sign Skald in from a computer, so nobody has to type a 26-character key on
+# a phone keypad. Uses an OpenSubsonic API key (Navidrome 0.65+: Settings >
+# Players & API keys > Create). The key is checked against the server, then
+# written to the phone's settings (dconf /apps/skald) over SSH; any older
+# password-derived token there is wiped.
 set -eu
 HOST=${SKALD_HOST:-callback}
 
 printf 'Server (e.g. https://music.example.net): '
 read -r server
-printf 'Username: '
-read -r user
 trap 'stty echo 2>/dev/null' EXIT INT TERM
 stty -echo
-printf 'Password: '
-read -r pw
+printf 'API key: '
+read -r key
 stty echo
 echo
 
 server=${server%/}
 case $server in http://*|https://*) ;; *) server="https://$server" ;; esac
-salt=$(openssl rand -hex 8)
-token=$(printf '%s' "$pw$salt" | md5 -q 2>/dev/null || printf '%s' "$pw$salt" | md5sum | cut -d' ' -f1)
-pw=
-u=$(python3 -I -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$user")
+case $key in *[!A-Za-z0-9_-]*|'') echo "That doesn't look like an API key" >&2; exit 1 ;; esac
+case "$server" in *"'"*) echo "Quote characters in the server address aren't supported" >&2; exit 1 ;; esac
 
-resp=$(curl -fsS --max-time 15 "$server/rest/ping.view?u=$u&t=$token&s=$salt&v=1.16.1&c=skald&f=json")
+q="apiKey=$key&v=1.16.1&c=skald&f=json"
+resp=$(curl -fsS --max-time 15 "$server/rest/ping.view?$q")
 case $resp in
-    *'"status":"ok"'*) echo "Server accepted the login." ;;
-    *) echo "Login failed: $resp" >&2; exit 1 ;;
+    *'"status":"ok"'*) ;;
+    *) echo "The server refused the key: $resp" >&2; exit 1 ;;
 esac
-
-case "$server$user" in *"'"*) echo "Quote characters in server or username aren't supported" >&2; exit 1 ;; esac
+user=$(curl -fsS --max-time 15 "$server/rest/tokenInfo.view?$q" \
+    | python3 -I -c 'import sys, json; print(json.load(sys.stdin)["subsonic-response"].get("tokenInfo", {}).get("username", ""))' \
+    2>/dev/null || true)
+case "$user" in *"'"*) user="" ;; esac
 
 ssh "$HOST" "
     export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/dbus/user_bus_socket
     dconf write /apps/skald/server \"'$server'\"
+    dconf write /apps/skald/apiKey \"'$key'\"
     dconf write /apps/skald/user \"'$user'\"
-    dconf write /apps/skald/salt \"'$salt'\"
-    dconf write /apps/skald/token \"'$token'\"
+    dconf reset /apps/skald/token
+    dconf reset /apps/skald/salt
 "
-echo "Skald on $HOST is signed in to $server as $user."
+key=
+echo "Skald on $HOST is signed in to $server${user:+ as $user} with an API key."
