@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-16)
 
 - **Security:** the login (server address, API key, username) moves out of
   the phone's shared settings store (dconf), which every app on the phone
