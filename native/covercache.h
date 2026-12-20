@@ -3,6 +3,8 @@
 #define SKALD_COVERCACHE_H
 
 #include <QNetworkAccessManager>
+
+#include "useragent.h"
 #include <QObject>
 #include <QString>
 
@@ -29,7 +31,7 @@ private:
     void prune();
 
     QString m_dir;
-    QNetworkAccessManager m_net;
+    SkaldNetworkAccessManager m_net;
 };
 
 #endif

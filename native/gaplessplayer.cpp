@@ -7,12 +7,22 @@
 
 #include <gst/gst.h>
 
+#include "useragent.h"
+
 namespace {
 // playbin's GstPlayFlags, without pulling in the plugins-base headers.
 const guint PLAY_FLAG_AUDIO = 1 << 1;
 const guint PLAY_FLAG_SOFT_VOLUME = 1 << 4;
 
 const qint64 NS_PER_MS = 1000000;
+
+// playbin makes a new source element (souphttpsrc for streams) for every
+// track, the gapless next one included: give each Skald's User-Agent.
+void setupSource(GstElement *, GstElement *source, gpointer)
+{
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(source), "user-agent"))
+        g_object_set(source, "user-agent", skaldUserAgent().constData(), nullptr);
+}
 
 // Skald can't read the system journal, so the player keeps its own short log
 // in its sandbox-writable cache dir: ~/.cache/net.mackechnie/skald/player.log
@@ -67,6 +77,7 @@ GaplessPlayer::GaplessPlayer(QObject *parent)
         g_object_set(m_playbin, "audio-sink", sink, nullptr);
     }
 
+    g_signal_connect(m_playbin, "source-setup", G_CALLBACK(setupSource), nullptr);
     g_signal_connect(m_playbin, "about-to-finish", G_CALLBACK(&GaplessPlayer::aboutToFinish), this);
 
     m_busTimer.setInterval(50);

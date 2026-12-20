@@ -50,7 +50,8 @@ fi
 
 $CONTAINER build -q --platform linux/arm64 -t skald-build native >/dev/null
 
-$CONTAINER run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh -eu -c '
+VERSION=$(tools/version.sh)
+$CONTAINER run --rm --platform linux/arm64 -v "$PWD:/src" -w /src -e VERSION="$VERSION" skald-build sh -eu -c '
     SR=/src/build/sysroot
     if [ ! -d $SR/usr/include/qt5 ]; then
         rm -rf $SR; mkdir -p $SR
@@ -69,7 +70,7 @@ $CONTAINER run --rm --platform linux/arm64 -v "$PWD:/src" -w /src skald-build sh
         --sysroot=$SR -B$SR/usr/lib64 -I$O -Inative
         -I$Q -I$Q/QtCore -I$Q/QtGui -I$Q/QtNetwork -I$Q/QtDBus -I$Q/QtQml
         -I$SR/usr/include/gstreamer-1.0 -I$SR/usr/include/glib-2.0 -I$SR/usr/lib64/glib-2.0/include"
-    g++ $CXXFLAGS -shared -o qml/native/libskaldnative.so \
+    g++ $CXXFLAGS -DSKALD_VERSION="\"$VERSION\"" -shared -o qml/native/libskaldnative.so \
         native/*.cpp $O/moc_*.cpp \
         -L$SR/usr/lib64 -L$SR/lib64 -Wl,-rpath-link,$SR/usr/lib64:$SR/lib64 \
         -lQt5Qml -lQt5DBus -lQt5Network -lQt5Gui -lQt5Core -lgstreamer-1.0 -lgobject-2.0 -lglib-2.0

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (2026-12-19)
+
+- Skald identifies itself as `Skald/<version>` on every request (API,
+  cover art, downloads and streams) instead of Qt's bare `Mozilla/5.0`.
+  Cloudflare's bot protection blocked the old user agent, so servers behind
+  Cloudflare failed with 403 away from home. If your server is behind
+  Cloudflare, see the README for a rule that lets Skald through.
+
 ## 0.1.1 (2026-12-16)
 
 - **Security:** the login (server address, API key, username) moves out of

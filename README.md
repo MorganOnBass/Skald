@@ -110,6 +110,13 @@ No API keys on your server? Choose **Sign in with a password instead**.
       }
   }
   ```
+- **Behind Cloudflare?** Its bot protection can block apps (Skald
+  included) with a 403. Skald sends `User-Agent: Skald/<version>`, so a WAF
+  custom rule can let it through to the API only: match
+  `(http.host eq "music.example.net" and starts_with(http.request.uri.path, "/rest/") and starts_with(http.user_agent, "Skald/"))`,
+  action **Skip**, skipping the managed rules, Super Bot Fight Mode, User
+  Agent Blocking and Browser Integrity Check. Your server still checks the
+  login on every request.
 - Skald runs inside Sailfish's app sandbox (Sailjail) with only the
   permissions listed above.
 

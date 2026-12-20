@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QList>
 #include <QNetworkAccessManager>
+
+#include "useragent.h"
 #include <QNetworkReply>
 #include <QObject>
 #include <QPointer>
@@ -132,7 +134,7 @@ private:
     QString m_root;
     bool m_available = true;
     QTimer m_mountTimer;
-    QNetworkAccessManager m_net;
+    SkaldNetworkAccessManager m_net;
     QHash<QString, QVariantMap> m_albums;      // albumId -> album (+ "song" list)
     QHash<QString, QString> m_songFiles;       // songId -> complete file
     // Kept up to date as things happen, so nothing has to rescan the card or
